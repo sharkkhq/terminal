@@ -1,10 +1,10 @@
-// user/apps/terminal/terminal.asm — Standalone Native Hydro Terminal.app Executable (GEX1, Dual-Arch, 100% PIC, Strict W^X)
+// user/apps/terminal/terminal.asm — Standalone Native Hydro Terminal.app Executable (EXE1, Dual-Arch, 100% PIC, Strict W^X)
 // Handles (Spec 14 §5):
 //   Slot 0..2: Self Proc / VmSpace / Job
-//   Slot 3:    HANDLE_WINDOW (ChannelEnd to porygon.gex)
-//   Slot 4:    HANDLE_FONTS  (RO VmObj of fonts.gfnt — supports raw or 8-byte length prefix)
-//   Slot 5:    HANDLE_ICONS  (RO VmObj of icons.gvp / core_icons.gvp — supports raw or 8-byte length prefix)
-//   Slot 7:    HANDLE_SHELL_IO (optional ByteStream to shell.gex console)
+//   Slot 3:    HANDLE_WINDOW (ChannelEnd to porygon.exe)
+//   Slot 4:    HANDLE_FONTS  (RO VmObj of fonts.glyf — supports raw or 8-byte length prefix)
+//   Slot 5:    HANDLE_ICONS  (RO VmObj of icons.vpk / core_icons.vpk — supports raw or 8-byte length prefix)
+//   Slot 7:    HANDLE_SHELL_IO (optional ByteStream to shell.exe console)
 
 import "l0/types.asm" as typ
 import "l0/mm_types.asm" as mm
@@ -25,10 +25,10 @@ import "user/lib/gfx/color.asm" as color
 import "user/lib/gfx/surface.asm" as surface
 import "user/lib/gfx/blur_shadow.asm" as effects
 import "user/lib/gfx/font.asm" as font
-import "user/gvec/vector.asm" as vector
-import "user/lib/rayquaza/protocol.asm" as proto
-import "user/lib/rayquaza/client.asm" as window
-import "user/lib/rayquaza/runtime.asm" as rt
+import "user/vex/vector.asm" as vector
+import "user/lib/emerald/protocol.asm" as proto
+import "user/lib/emerald/client.asm" as window
+import "user/lib/emerald/runtime.asm" as rt
 import "user/apps/terminal/terminal_core.asm" as core
 
 export _start
@@ -44,7 +44,7 @@ KEY_ZOOM_TIMER      = 3
 KEY_ALT_BADGE_TIMER = 4
 NS_PER_MS           = 1000000
 FONT_CACHE_BYTES    = 262144                // >= font.MIN_CACHE_BYTES (192,512 B)
-VEC_SCRATCH_BYTES   = 524288                // 512 KiB GVEC icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
+VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
 
 struct RuntimeState, layout=c
     pool:          rt.SurfacePool           // +0x00 (88 B: backing VmObj, old pool, native_w/h, cursor)
@@ -70,15 +70,15 @@ assert RuntimeState.ALIGN == 8
 // Read-Only Data & BSS
 // ============================================================================
 
-STR_PROMPT_LEN     = 34
+STR_PROMPT_LEN     = 31
 
 region rodata, alloc, align=8
     str_init_title: byte "Terminal", 0
-    str_app_id:     byte "groudon.terminal", 0
+    str_app_id:     byte "ruby.terminal", 0
     str_bs_echo:    byte 8, ' ', 8, 0
     str_bp_start:   byte 0x1B, "[200~", 0
     str_bp_end:     byte 0x1B, "[201~", 0
-    str_prompt:     byte "\n", 0x1B, "[1;32mgroudon", 0x1B, "[0m:", 0x1B, "[1;34m~", 0x1B, "[0m$ "
+    str_prompt:     byte "\n", 0x1B, "[1;32mruby", 0x1B, "[0m:", 0x1B, "[1;34m~", 0x1B, "[0m$ "
     assert $ - str_prompt == STR_PROMPT_LEN
     byte 0
 
@@ -210,7 +210,7 @@ end
 
 region text, exec, align=16
 
-    // init_assets() — maps optional Slot 4 (fonts.gfnt) and Slot 5 (icons.gvp) into render_res via rt.map_ro_asset_vmo
+    // init_assets() — maps optional Slot 4 (fonts.glyf) and Slot 5 (icons.vpk) into render_res via rt.map_ro_asset_vmo
     align 4
     init_assets:
         do
@@ -228,9 +228,9 @@ region text, exec, align=16
                 movi @t1, VEC_SCRATCH_BYTES
                 mem64[t0 + core.RenderResources.scratch_len] = t1
 
-                // 1. Slot 4: HANDLE_FONTS (GFNT1)
+                // 1. Slot 4: HANDLE_FONTS (GLYF1)
                 movi @a0, proto.HANDLE_FONTS
-                movi @a1, rt.MAGIC_GFNT
+                movi @a1, rt.MAGIC_GLYF
                 a2 = 32
                 a3 = 1
                 invoke rt.map_ro_asset_vmo
@@ -254,9 +254,9 @@ region text, exec, align=16
                     end
                 end
 
-                // 2. Slot 5: HANDLE_ICONS (GVP2)
+                // 2. Slot 5: HANDLE_ICONS (VPK2)
                 movi @a0, proto.HANDLE_ICONS
-                movi @a1, rt.MAGIC_GVP2
+                movi @a1, rt.MAGIC_VPK2
                 a2 = 32
                 a3 = 1
                 invoke rt.map_ro_asset_vmo
@@ -862,7 +862,7 @@ region text, exec, align=16
                 elseif kind == proto.EVENT_FONT_CHANGED then
                     if rxh ~= 0 then
                         a0 := rxh
-                        movi @a1, rt.MAGIC_GFNT
+                        movi @a1, rt.MAGIC_GLYF
                         a2 = 48
                         a3 = 1
                         addr_stack @a4, frame.new_va
@@ -1055,7 +1055,7 @@ region text, exec, align=16
             a3 := a1
             a3 += proto.OpenRequest.app_id
             a0 = 0
-            while a0 <u 16 do
+            while a0 <u 13 do
                 t0 = mem8[a2 + a0]
                 mem8[a3 + a0] = t0
                 a0 += 1

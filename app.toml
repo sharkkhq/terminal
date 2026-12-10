@@ -1,8 +1,8 @@
 name = "Terminal"
-identifier = "groudon.terminal"
+identifier = "ruby.terminal"
 summary = "Command-line terminal"
 category = "System"
-runtime = "gex"
-entry = "main.gex"
-icon = "icon.gvec"
+runtime = "exe"
+entry = "main.exe"
+icon = "icon.vex"
 permissions = ["console_stream"]

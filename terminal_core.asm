@@ -8,8 +8,8 @@ import "user/lib/gfx/color.asm" as color
 import "user/lib/gfx/surface.asm" as surf
 import "user/lib/gfx/blur_shadow.asm" as effects
 import "user/lib/gfx/font.asm" as font
-import "user/gvec/vector.asm" as vec
-import "user/lib/rayquaza/protocol.asm" as proto
+import "user/vex/vector.asm" as vec
+import "user/lib/emerald/protocol.asm" as proto
 import "src/l0_abi/dev_types.asm" as devt
 MAX_TABS = 4
 MAX_CLOSED_TABS = 16
@@ -6560,7 +6560,7 @@ seed_scratch_tab:
             a1 := t0
             addr.near @t0, _hstr_4629
             a2 := t0
-            t0 = 16
+            t0 = 13
             a3 := t0
             invoke feed_bytes_to_tab
             t0 := r_s0
@@ -6669,7 +6669,7 @@ seed_scratch_tab:
             a1 := t0
             addr.near @t0, _hstr_4719
             a2 := t0
-            t0 = 7
+            t0 = 4
             a3 := t0
             invoke feed_bytes_to_tab
             t0 := r_s0
@@ -12507,7 +12507,7 @@ write_offline_banner:
             a1 := t0
             addr.near @t0, _hstr_8783
             a2 := t0
-            t0 = 16
+            t0 = 13
             a3 := t0
             invoke feed_bytes_to_tab
             t0 := r_s0
@@ -12561,7 +12561,7 @@ write_offline_banner:
             a1 := t0
             addr.near @t0, _hstr_8825
             a2 := t0
-            t0 = 51
+            t0 = 50
             a3 := t0
             invoke feed_bytes_to_tab
             t0 := r_s0
@@ -12579,7 +12579,7 @@ write_offline_banner:
             a1 := t0
             addr.near @t0, _hstr_8839
             a2 := t0
-            t0 = 7
+            t0 = 4
             a3 := t0
             invoke feed_bytes_to_tab
             t0 := r_s0
@@ -41245,7 +41245,7 @@ _hstr_2534:
 _hstr_4622:
     byte 49, 59, 51, 54, 109, 0
 _hstr_4629:
-    byte 71, 114, 111, 117, 100, 111, 110, 32, 84, 101, 114, 109, 105, 110, 97, 108, 0
+    byte 82, 117, 98, 121, 32, 84, 101, 114, 109, 105, 110, 97, 108, 0
 _hstr_4636:
     byte 48, 109, 0
 _hstr_4643:
@@ -41263,7 +41263,7 @@ _hstr_4705:
 _hstr_4712:
     byte 49, 59, 51, 50, 109, 0
 _hstr_4719:
-    byte 103, 114, 111, 117, 100, 111, 110, 0
+    byte 114, 117, 98, 121, 0
 _hstr_4726:
     byte 48, 109, 0
 _hstr_4733:
@@ -41279,7 +41279,7 @@ _hstr_4761:
 _hstr_8776:
     byte 49, 59, 51, 54, 109, 0
 _hstr_8783:
-    byte 71, 114, 111, 117, 100, 111, 110, 32, 84, 101, 114, 109, 105, 110, 97, 108, 0
+    byte 82, 117, 98, 121, 32, 84, 101, 114, 109, 105, 110, 97, 108, 0
 _hstr_8790:
     byte 48, 109, 0
 _hstr_8797:
@@ -41291,11 +41291,11 @@ _hstr_8811:
 _hstr_8818:
     byte 48, 109, 0
 _hstr_8825:
-    byte 10, 84, 121, 112, 101, 32, 99, 111, 109, 109, 97, 110, 100, 115, 32, 111, 114, 32, 99, 111, 110, 110, 101, 99, 116, 32, 118, 105, 97, 32, 82, 97, 121, 113, 117, 97, 122, 97, 32, 115, 104, 101, 108, 108, 46, 103, 101, 120, 46, 10, 10, 0
+    byte 10, 84, 121, 112, 101, 32, 99, 111, 109, 109, 97, 110, 100, 115, 32, 111, 114, 32, 99, 111, 110, 110, 101, 99, 116, 32, 118, 105, 97, 32, 69, 109, 101, 114, 97, 108, 100, 32, 115, 104, 101, 108, 108, 46, 101, 120, 101, 46, 10, 10, 0
 _hstr_8832:
     byte 49, 59, 51, 50, 109, 0
 _hstr_8839:
-    byte 103, 114, 111, 117, 100, 111, 110, 0
+    byte 114, 117, 98, 121, 0
 _hstr_8846:
     byte 48, 109, 0
 _hstr_8853:

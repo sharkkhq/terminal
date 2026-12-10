@@ -10,8 +10,8 @@ import "user/lib/gfx/color.asm" as color
 import "user/lib/gfx/surface.asm" as surf
 import "user/lib/gfx/blur_shadow.asm" as effects
 import "user/lib/gfx/font.asm" as font
-import "user/gvec/vector.asm" as vec
-import "user/lib/rayquaza/protocol.asm" as proto
+import "user/vex/vector.asm" as vec
+import "user/lib/emerald/protocol.asm" as proto
 import "src/l0_abi/dev_types.asm" as devt
 
 // ============================================================================
@@ -1260,7 +1260,7 @@ region text
 
     function seed_scratch_tab(st: *State, idx: u32, tnum: u32)
         feed_sgr(st, idx, "1;36m", 5)
-        feed_bytes_to_tab(st, idx, "Groudon Terminal", 16)
+        feed_bytes_to_tab(st, idx, "Ruby Terminal", 13)
         feed_sgr(st, idx, "0m", 2)
         feed_bytes_to_tab(st, idx, " ", 1)
         feed_sgr(st, idx, "90m", 3)
@@ -1272,7 +1272,7 @@ region text
         feed_sgr(st, idx, "0m", 2)
         feed_bytes_to_tab(st, idx, "\n", 1)
         feed_sgr(st, idx, "1;32m", 5)
-        feed_bytes_to_tab(st, idx, "groudon", 7)
+        feed_bytes_to_tab(st, idx, "ruby", 4)
         feed_sgr(st, idx, "0m", 2)
         feed_bytes_to_tab(st, idx, ":", 1)
         feed_sgr(st, idx, "1;34m", 5)
@@ -2034,15 +2034,15 @@ region text
 
     export function write_offline_banner(st: *State)
         feed_sgr(st, 0, "1;36m", 5)
-        feed_bytes_to_tab(st, 0, "Groudon Terminal", 16)
+        feed_bytes_to_tab(st, 0, "Ruby Terminal", 13)
         feed_sgr(st, 0, "0m", 2)
         feed_bytes_to_tab(st, 0, " ", 1)
         feed_sgr(st, 0, "90m", 3)
         feed_bytes_to_tab(st, 0, "(standalone mode - no console_stream attached)", 46)
         feed_sgr(st, 0, "0m", 2)
-        feed_bytes_to_tab(st, 0, "\nType commands or connect via Rayquaza shell.gex.\n\n", 51)
+        feed_bytes_to_tab(st, 0, "\nType commands or connect via Emerald shell.exe.\n\n", 50)
         feed_sgr(st, 0, "1;32m", 5)
-        feed_bytes_to_tab(st, 0, "groudon", 7)
+        feed_bytes_to_tab(st, 0, "ruby", 4)
         feed_sgr(st, 0, "0m", 2)
         feed_bytes_to_tab(st, 0, ":", 1)
         feed_sgr(st, 0, "1;34m", 5)

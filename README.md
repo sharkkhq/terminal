@@ -1,12 +1,12 @@
 # terminal
 
-Terminal.app — standalone native Hydro VT500 terminal for Rayquaza Desktop
+Terminal.app — standalone native Hydro VT500 terminal for Emerald Desktop
 
-Part of the **Groudon OS / Rayquaza Desktop** ecosystem (`https://github.com/groudon-os/groudon`).
+Part of the **Ruby OS / Emerald Desktop** ecosystem (`https://github.com/sharkkhq/ruby`).
 
-## Mounting in Groudon
+## Mounting in Ruby
 
-Mounted as a git submodule at `user/apps/terminal` inside `groudon-os/groudon`.
+Mounted as a git submodule at `user/apps/terminal` inside `sharkkhq/ruby` (`https://github.com/sharkkhq/terminal`).
 
 ## License
 
