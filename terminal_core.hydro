@@ -467,13 +467,6 @@ region text
         surf.draw_rounded_box(surf_dst, &box)
     end
 
-    function accent_on_fill(accent: u32): u32
-        if accent == (color.ACCENT_YELLOW as u32) then
-            return 0xFF2B1F00
-        end
-        return 0xFFFFFFFF
-    end
-
     function effective_scheme(st: *const State): u32
         if st.follow_system_style ~= 0 then
             if st.theme == (color.THEME_LIGHT as u32) then
@@ -4588,12 +4581,13 @@ region text
         local prv_x: i32 = math.scale_q16(prv_x_pt, sc)
         local nxt_w: i32 = prv_x - nxt_x
         if nxt_w < 1 then nxt_w = btn_w end
+        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
         local nxt_hov: bool = (st.chrome_hover == CHROME_SEARCH_NEXT)
         local bspec: surf.CornerBoxSpec = {
             x = nxt_x, y = in_y, width = nxt_w, height = in_h,
             radius_tl = rad4, radius_tr = 0, radius_br = 0, radius_bl = rad4,
             border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             ..0,
         }
         if light then
@@ -4633,7 +4627,7 @@ region text
         bspec.radius_bl = 0
         bspec.radius_tr = rad4
         bspec.radius_br = rad4
-        bspec.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+        bspec.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
         if light then
             if prv_hov then
                 bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFF3F3F3; bspec.border_argb = 0x80000000
@@ -4659,7 +4653,7 @@ region text
             end
         end
 
-        // Cyclic wrap toggle (accented active fill with Yellow-safe ink, else Pantheon raised button)
+        // Cyclic wrap toggle (accented active fill with contrast-safe ink, else Pantheon raised button)
         local cyc_x: i32 = math.scale_q16(cyc_x_pt, sc)
         local cyc_hov: bool = (st.chrome_hover == CHROME_SEARCH_CYCLIC)
         bspec.x = cyc_x
@@ -4668,14 +4662,15 @@ region text
         bspec.radius_tr = rad4
         bspec.radius_br = rad4
         bspec.radius_bl = rad4
-        bspec.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+        bspec.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
         if st.search_cyclic ~= 0 and st.search_len > 0 then
             local accent900: u32 = color.accent_shade(st.accent, color.SHADE_900 as u32)
-            local fill_hi: u32 = 0x10B0B0B0
-            if light then fill_hi = 0x18FFFFFF end
+            local theme: u32 = color.THEME_DARK as u32
+            if light then theme = color.THEME_LIGHT as u32 end
+            local fill_hi: u32 = color.fill_highlight(theme)
             if cyc_hov then
                 bspec.fill_top_argb = accent500
-                bspec.fill_bottom_argb = color.lerp_linear_rgb(accent500, accent700, 42598)
+                bspec.fill_bottom_argb = color.suggested_hover_bottom(accent500, accent700)
                 bspec.border_argb = accent900
             else
                 bspec.fill_top_argb = accent500
@@ -4683,7 +4678,7 @@ region text
                 bspec.border_argb = accent700
             end
             bspec.inner_highlight_argb = fill_hi
-            sb_ib.tint = accent_on_fill(st.accent)
+            sb_ib.tint = color.contrast_ink(accent500)
         else
             if light then
                 if cyc_hov then
@@ -4977,6 +4972,7 @@ region text
             if hov then bdr = 0xB8000000 end
         end
 
+        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
         local track: surf.CornerBoxSpec = {
             x = x, y = y, width = sw_w, height = sw_h,
             radius_tl = tr_rad, radius_tr = tr_rad, radius_br = tr_rad, radius_bl = tr_rad,
@@ -4986,10 +4982,10 @@ region text
         if on then
             track.fill_top_argb = accent500
             track.fill_bottom_argb = accent500
-            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             if light then track.inner_highlight_argb = 0x28FFFFFF else track.inner_highlight_argb = 0x12B0B0B0 end
         else
-            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_INSET_RIM as u32)
+            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_INSET_RIM as u32) | bevel_mask
             if light then
                 if hov then track.fill_top_argb = 0xFFD2D2D2 else track.fill_top_argb = 0xFFDCDCDC end
                 track.fill_bottom_argb = 0xFFE6E6E6
@@ -5025,7 +5021,7 @@ region text
             radius_tl = k_rad, radius_tr = k_rad, radius_br = k_rad, radius_bl = k_rad,
             fill_top_argb = 0xFFFFFFFF, fill_bottom_argb = 0xFFF2F2F2,
             border_argb = bdr, border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             inner_highlight_argb = 0xCCFFFFFF,
         }
         if not light then
@@ -5111,12 +5107,13 @@ region text
         end
         effects.draw_elevation_shadow(surf_dst, &sh)
 
+        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
         local mbox: surf.CornerBoxSpec = {
             x = fr.x, y = fr.y, width = fr.w, height = fr.h,
             radius_tl = rad6, radius_tr = rad6, radius_br = rad6, radius_bl = rad6,
             fill_top_argb = scm.pop_bg, fill_bottom_argb = scm.pop_bg,
             border_argb = scm.pop_border, border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             inner_highlight_argb = scm.pop_hi,
         }
         if is_dialog and light then mbox.border_argb = 0x72000000 end
@@ -5377,7 +5374,8 @@ region text
 
         local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
         local accent700: u32 = color.accent_shade(st.accent, color.SHADE_700 as u32)
-        local on_accent: u32 = accent_on_fill(st.accent)
+        local on_accent: u32 = color.contrast_ink(accent500)
+        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
         local ppem13: u32 = ((13 * sc) + 512) >> 10
         local ppem12: u32 = ((12 * sc) + 512) >> 10
         local ppem10: u32 = ((10 * sc) + 512) >> 10
@@ -5403,12 +5401,12 @@ region text
             }
             if bi == 0 then
                 pbox.radius_tl = rad4; pbox.radius_bl = rad4
-                pbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                pbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             elseif bi == 1 then
-                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             else
                 pbox.radius_tr = rad4; pbox.radius_br = rad4
-                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             end
             if light then
                 if st.menu_hover == bi then
@@ -5621,12 +5619,12 @@ region text
             }
             if ci == 0 then
                 cbox.radius_tl = rad4; cbox.radius_bl = rad4
-                cbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                cbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             elseif ci == 1 then
-                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             else
                 cbox.radius_tr = rad4; cbox.radius_br = rad4
-                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
             end
             if is_cur_s then
                 cbox.fill_top_argb = accent500
@@ -5901,7 +5899,8 @@ region text
         // Checkbox: [v] Show paste protection warnings
         local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
         local accent700: u32 = color.accent_shade(st.accent, color.SHADE_700 as u32)
-        local on_accent: u32 = accent_on_fill(st.accent)
+        local on_accent: u32 = color.contrast_ink(accent500)
+        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
         local cb_y: i32 = y + math.scale_q16(dh_pt - 74, sc)
         local cb_sz: i32 = math.scale_q16_min1(16, sc)
         local cb_rad: i32 = math.scale_q16_min1(3, sc)
@@ -5909,7 +5908,7 @@ region text
             x = col_x, y = cb_y, width = cb_sz, height = cb_sz,
             radius_tl = cb_rad, radius_tr = cb_rad, radius_br = cb_rad, radius_bl = cb_rad,
             border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             ..0,
         }
         if st.unsafe_paste_alert ~= 0 then
@@ -5973,7 +5972,7 @@ region text
             x = dp_x, y = btn_y, width = dp_w, height = btn_h,
             radius_tl = rad4, radius_tr = rad4, radius_br = rad4, radius_bl = rad4,
             border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             ..0,
         }
         if light then
@@ -6005,13 +6004,14 @@ region text
         draw_label(surf_dst, res, &ls_btn, "Don't Paste", 11)
 
         // Destructive action button: "Paste Anyway" (canonical Strawberry R500 -> R700)
-        local pa_hi: u32 = 0x10B0B0B0
-        if light then pa_hi = 0x18FFFFFF end
+        local theme: u32 = color.THEME_DARK as u32
+        if light then theme = color.THEME_LIGHT as u32 end
+        local pa_hi: u32 = color.fill_highlight(theme)
         local pa_box: surf.CornerBoxSpec = {
             x = pa_x, y = btn_y, width = pa_w, height = btn_h,
             radius_tl = rad4, radius_tr = rad4, radius_br = rad4, radius_bl = rad4,
             border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             inner_highlight_argb = pa_hi,
             ..0,
         }
