@@ -104,8 +104,12 @@ const CHROME_MENU: u8        = 4
 const CHROME_FIND: u8        = 5
 const CHROME_TAB_ADD: u8     = 6
 const CHROME_CLOSED_TABS: u8 = 7
-const CHROME_TAB_BASE: u8    = 10   // 10..13 = tab body 0..3
-const CHROME_TAB_CLOSE: u8   = 20   // 20..23 = tab close button 0..3
+const CHROME_TAB_BASE: u8      = 10   // 10..13 = tab body 0..3
+const CHROME_TAB_CLOSE: u8     = 20   // 20..23 = tab close button 0..3
+const CHROME_SEARCH_NEXT: u8   = 30
+const CHROME_SEARCH_PREV: u8   = 31
+const CHROME_SEARCH_CYCLIC: u8 = 32
+const CHROME_SEARCH_CLOSE: u8  = 33
 
 // Context menu layout (logical pt)
 const CTX_ITEMS: i32        = 7
@@ -196,6 +200,13 @@ export struct PointerOutcome
     aux:    u32
 end
 
+struct FrameRect
+    x: i32
+    y: i32
+    w: i32
+    h: i32
+end
+
 struct IconBox
     x:    i32
     y:    i32
@@ -215,27 +226,31 @@ struct LabelSpec
 end
 
 struct SchemeColors
-    bg:          u32
-    fg:          u32
-    cursor:      u32
-    hb_bg:       u32
-    hb_border:   u32
-    hb_hi:       u32
-    hb_fg:       u32
-    hb_fg_dim:   u32
-    tb_track:    u32
-    tb_border:   u32
-    tab_act_bg:  u32
-    tab_act_bdr: u32
-    tab_hov_bg:  u32
-    tab_sep:     u32
-    pop_bg:      u32
-    pop_border:  u32
-    pop_fg:      u32
-    pop_dim:     u32
-    bar_bg:      u32
-    well_bg:     u32
-    is_light:    u32
+    bg:           u32
+    fg:           u32
+    cursor:       u32
+    hb_top:       u32
+    hb_bot:       u32
+    hb_border:    u32
+    hb_hi:        u32
+    hb_fg:        u32
+    hb_fg_dim:    u32
+    tb_track:     u32
+    tb_border:    u32
+    tab_act_bg:   u32
+    tab_act_bdr:  u32
+    tab_hov_bg:   u32
+    tab_act_tint: u32
+    tab_sep:      u32
+    pop_bg:       u32
+    pop_border:   u32
+    pop_hi:       u32
+    pop_fg:       u32
+    pop_dim:      u32
+    menu_hov:     u32
+    bar_bg:       u32
+    well_bg:      u32
+    is_light:     u32
 end
 
 struct ClosedTabEntry
@@ -441,6 +456,24 @@ region text
         return p
     end
 
+    function fill_linear_rect(surf_dst: *blit.BlitSurface, x: i32, y: i32, w: i32, h: i32, argb: u32)
+        if w <= 0 or h <= 0 or (argb >> 24) == 0 then return end
+        local box: surf.RoundedBoxSpec = {
+            x = x, y = y, width = w, height = h,
+            radius_px = 0,
+            fill_top = argb, fill_bottom = argb,
+            ..0,
+        }
+        surf.draw_rounded_box(surf_dst, &box)
+    end
+
+    function accent_on_fill(accent: u32): u32
+        if accent == (color.ACCENT_YELLOW as u32) then
+            return 0xFF2B1F00
+        end
+        return 0xFFFFFFFF
+    end
+
     function effective_scheme(st: *const State): u32
         if st.follow_system_style ~= 0 then
             if st.theme == (color.THEME_LIGHT as u32) then
@@ -455,7 +488,7 @@ region text
         local eff: u32 = effective_scheme(st)
         sc.cursor = 0xFF839496
         if eff == SCHEME_SOL_LIGHT or eff == SCHEME_HIGH_CON then
-            // Light chrome (Solarized Light / High Contrast)
+            // Light chrome (Solarized Light / High Contrast) — Pantheon 12-bit linear-light parity
             if eff == SCHEME_HIGH_CON then
                 sc.bg = 0xFFFFFFFF
                 sc.fg = 0xFF333333
@@ -464,30 +497,36 @@ region text
                 sc.fg = 0xFF586E75
             end
             if st.focused ~= 0 then
-                sc.hb_bg = 0xFFEBEBEB
-                sc.hb_fg = 0xFF333333
+                sc.hb_top = 0xFFE8E8E8
+                sc.hb_bot = 0xFFDFDFDF
+                sc.hb_fg = 0xFF262626
+                sc.hb_fg_dim = 0xFF666666
             else
-                sc.hb_bg = 0xFFF2F2F2
-                sc.hb_fg = 0xFF7D7D7D
+                sc.hb_top = 0xFFEDEDED
+                sc.hb_bot = 0xFFEDEDED
+                sc.hb_fg = 0xFF555555
+                sc.hb_fg_dim = 0xFF888888
             end
-            sc.hb_hi = 0x80FFFFFF
-            sc.hb_border = 0xFFCBCBCB
-            sc.hb_fg_dim = 0xFF666666
-            sc.tb_track = 0xFFDEDEDE
-            sc.tb_border = 0xFFC5C5C5
-            sc.tab_act_bg = 0xFFF7F7F7
-            sc.tab_act_bdr = 0x2E000000
-            sc.tab_hov_bg = 0x0A000000
-            sc.tab_sep = 0x1F000000
+            sc.hb_hi = 0xCCFFFFFF
+            sc.hb_border = 0x64000000
+            sc.tb_track = 0xFFEAEAEA
+            sc.tb_border = 0x64000000
+            sc.tab_act_bg = 0xFFFFFFFF
+            sc.tab_act_bdr = 0x64000000
+            sc.tab_hov_bg = 0x26000000
+            sc.tab_act_tint = 0x40000000
+            sc.tab_sep = 0x58000000
             sc.pop_bg = 0xFFFAFAFA
-            sc.pop_border = 0xFFCFCFCF
-            sc.pop_fg = 0xFF333333
-            sc.pop_dim = 0xFF6B6B6B
+            sc.pop_border = 0x6C000000
+            sc.pop_hi = 0xCCFFFFFF
+            sc.pop_fg = 0xFF262626
+            sc.pop_dim = 0xFF666666
+            sc.menu_hov = 0x2A000000
             sc.bar_bg = 0xFFE8E8E8
             sc.well_bg = 0xFFEFEFEF
             sc.is_light = 1
         else
-            // Dark chrome (Elementary Dark / Solarized Dark)
+            // Dark chrome (Elementary Dark / Solarized Dark) — Pantheon 12-bit linear-light parity
             if eff == SCHEME_SOL_DARK then
                 sc.bg = 0xFF002B36
                 sc.fg = 0xFF93A1A1
@@ -496,25 +535,31 @@ region text
                 sc.fg = 0xFFA5A5A5
             end
             if st.focused ~= 0 then
-                sc.hb_bg = 0xFF2B2B2B
-                sc.hb_fg = 0xFFF2F2F2
+                sc.hb_top = 0xFF333333
+                sc.hb_bot = 0xFF2A2A2A
+                sc.hb_fg = 0xFFF0F0F0
+                sc.hb_fg_dim = 0xFFB0B0B0
             else
-                sc.hb_bg = 0xFF262626
-                sc.hb_fg = 0xFF969696
+                sc.hb_top = 0xFF333333
+                sc.hb_bot = 0xFF333333
+                sc.hb_fg = 0xFFB8B8B8
+                sc.hb_fg_dim = 0xFF808080
             end
-            sc.hb_hi = 0x14FFFFFF
-            sc.hb_border = 0xFF171717
-            sc.hb_fg_dim = 0xFFA8A8A8
+            sc.hb_hi = 0x12B0B0B0
+            sc.hb_border = 0x8C000000
             sc.tb_track = 0xFF232323
-            sc.tb_border = 0xFF141414
+            sc.tb_border = 0x8C000000
             sc.tab_act_bg = 0xFF323232
-            sc.tab_act_bdr = 0x1FFFFFFF
-            sc.tab_hov_bg = 0x0DFFFFFF
-            sc.tab_sep = 0x14FFFFFF
+            sc.tab_act_bdr = 0x8C000000
+            sc.tab_hov_bg = 0x14B0B0B0
+            sc.tab_act_tint = 0x24B0B0B0
+            sc.tab_sep = 0x24B0B0B0
             sc.pop_bg = 0xFF333333
-            sc.pop_border = 0xFF474747
-            sc.pop_fg = 0xFFF2F2F2
-            sc.pop_dim = 0xFFA8A8A8
+            sc.pop_border = 0x8C000000
+            sc.pop_hi = 0x14B0B0B0
+            sc.pop_fg = 0xFFF0F0F0
+            sc.pop_dim = 0xFFB0B0B0
+            sc.menu_hov = 0x18B0B0B0
             sc.bar_bg = 0xFF292929
             sc.well_bg = 0xFF262E32
             sc.is_light = 0
@@ -2986,6 +3031,20 @@ region text
                 i += 1
             end
         end
+        // 3. Search bar buttons (hover tracking)
+        if st.search_open ~= 0 then
+            local sbar_y: i32 = HEADER_HEIGHT_PT + tabbar_h_pt(st)
+            if ly >= sbar_y + 5 and ly < sbar_y + SEARCH_HEIGHT_PT - 5 then
+                local cls_x: i32 = st.log_w - 38
+                local cyc_x: i32 = cls_x - 36
+                local prv_x: i32 = cyc_x - 28
+                local nxt_x: i32 = prv_x - 28
+                if lx >= cls_x and lx < cls_x + 28 then return CHROME_SEARCH_CLOSE end
+                if lx >= cyc_x and lx < cyc_x + 28 then return CHROME_SEARCH_CYCLIC end
+                if lx >= prv_x and lx < prv_x + 28 then return CHROME_SEARCH_PREV end
+                if lx >= nxt_x and lx < nxt_x + 28 then return CHROME_SEARCH_NEXT end
+            end
+        end
         return CHROME_NONE
     end
 
@@ -3649,8 +3708,8 @@ region text
                 end
             end
 
-            // 3. HeaderBar & TabBar controls
-            if btn ~= CHROME_NONE then
+            // 3. HeaderBar & TabBar controls (search bar buttons >= 30 handled in step 6)
+            if btn ~= CHROME_NONE and btn < 30 then
                 st.chrome_press = btn
                 st.chrome_inside = 1
                 st.dirty_header = 1
@@ -3970,10 +4029,10 @@ region text
     end
 
     function draw_circle_btn_bg(surf_dst: *blit.BlitSurface, x: i32, y: i32, sz: i32, pressed: bool, light: bool)
-        local tint: u32 = 0x1CFFFFFF
-        if light then tint = 0x16000000 end
+        local tint: u32 = 0x14B0B0B0
+        if light then tint = 0x26000000 end
         if pressed then
-            if light then tint = 0x28000000 else tint = 0x32FFFFFF end
+            if light then tint = 0x40000000 else tint = 0x24B0B0B0 end
         end
         local pill: surf.RoundedBoxSpec = {
             x = x, y = y, width = sz, height = sz,
@@ -3992,7 +4051,7 @@ region text
 
         local box: surf.RoundedBoxSpec = {
             width = nw, height = hh,
-            fill_top = scm.hb_bg, fill_bottom = scm.hb_bg,
+            fill_top = scm.hb_top, fill_bottom = scm.hb_bot,
             highlight_color = scm.hb_hi,
             ..0,
         }
@@ -4000,7 +4059,7 @@ region text
 
         local border_h: i32 = math.scale_q16_min1(1, sc)
         if hh > border_h then
-            blit.fill_rect(surf_dst, 0, hh - border_h, nw, border_h, scm.hb_border)
+            fill_linear_rect(surf_dst, 0, hh - border_h, nw, border_h, scm.hb_border)
         end
 
         local btn_sz: i32 = math.scale_q16_min1(24, sc)
@@ -4183,7 +4242,7 @@ region text
         // Recessed TabBar track + 1 px bottom hairline
         blit.fill_rect(surf_dst, 0, ty0, nw, th_bar, scm.tb_track)
         if th_bar > border_h then
-            blit.fill_rect(surf_dst, 0, ty0 + th_bar - border_h, nw, border_h, scm.tb_border)
+            fill_linear_rect(surf_dst, 0, ty0 + th_bar - border_h, nw, border_h, scm.tb_border)
         end
 
         local btn_w: i32 = math.scale_q16_min1(34, sc)
@@ -4200,7 +4259,7 @@ region text
             pbox._pad = 0
             local hcol: u32 = scm.tab_hov_bg
             if st.chrome_press == CHROME_TAB_ADD and st.chrome_inside ~= 0 then
-                if light then hcol = 0x1E000000 else hcol = 0x20FFFFFF end
+                hcol = scm.tab_act_tint
             end
             pbox.fill_top = hcol
             pbox.fill_bottom = hcol
@@ -4241,7 +4300,7 @@ region text
             cbox._pad = 0
             local rcol: u32 = scm.tab_hov_bg
             if st.closed_menu_open ~= 0 or (st.chrome_press == CHROME_CLOSED_TABS and st.chrome_inside ~= 0) then
-                if light then rcol = 0x1E000000 else rcol = 0x20FFFFFF end
+                rcol = scm.tab_act_tint
             end
             cbox.fill_top = rcol
             cbox.fill_bottom = rcol
@@ -4288,16 +4347,27 @@ region text
 
             if is_act then
                 // Seamless merge into terminal canvas (fills full th_bar including bottom hairline)
+                if light then
+                    blit.set_clip(surf_dst, tx - math.scale_q16_min1(4, sc), ty0, tx + tw + math.scale_q16_min1(4, sc), ty0 + th_bar - border_h)
+                    local tsh: effects.ShadowSpec = {
+                        x = tx, y = ty0, width = tw, height = th_bar,
+                        corner_radius = 0, offset_y = 0,
+                        spread = math.scale_q16_min1(4, sc), alpha = 72,
+                    }
+                    effects.draw_elevation_shadow(surf_dst, &tsh)
+                    blit.set_clip(surf_dst, 0, 0, nw, st.native_h)
+                end
                 blit.fill_rect(surf_dst, tx, ty0, tw, th_bar, scm.bg)
-                blit.fill_rect(surf_dst, tx, ty0, border_h, th_bar - border_h, scm.tb_border)
-                blit.fill_rect(surf_dst, tx + tw - border_h, ty0, border_h, th_bar - border_h, scm.tb_border)
+                fill_linear_rect(surf_dst, tx, ty0, tw, border_h, scm.hb_hi)
+                fill_linear_rect(surf_dst, tx, ty0, border_h, th_bar - border_h, scm.tb_border)
+                fill_linear_rect(surf_dst, tx + tw - border_h, ty0, border_h, th_bar - border_h, scm.tb_border)
             elseif is_hov then
-                blit.blend_straight_rect(surf_dst, tx, ty0, tw, th_bar - border_h, scm.tab_hov_bg)
+                fill_linear_rect(surf_dst, tx, ty0, tw, th_bar - border_h, scm.tab_hov_bg)
             end
 
             // Faint vertical divider between adjacent inactive tabs
             if i + 1 < st.tab_count and (not is_act) and (i + 1 ~= st.active_tab) then
-                blit.blend_straight_rect(surf_dst, tx + tw - border_h, ty0 + math.scale_q16(5, sc), border_h, th_bar - border_h - math.scale_q16(10, sc), scm.tab_sep)
+                fill_linear_rect(surf_dst, tx + tw - border_h, ty0 + math.scale_q16(5, sc), border_h, th_bar - border_h - math.scale_q16(10, sc), scm.tab_sep)
             end
 
             // Leading (left) close `x` button (always visible on active tab; revealed on hover for inactive)
@@ -4371,7 +4441,7 @@ region text
         local border_h: i32 = math.scale_q16_min1(1, sc)
 
         blit.fill_rect(surf_dst, 0, sy, nw, sh, scm.bar_bg)
-        blit.fill_rect(surf_dst, 0, sy + sh - border_h, nw, border_h, scm.hb_border)
+        fill_linear_rect(surf_dst, 0, sy + sh - border_h, nw, border_h, scm.hb_border)
 
         local cls_x_pt: i32 = st.log_w - 38
         local cyc_x_pt: i32 = cls_x_pt - 36
@@ -4385,6 +4455,7 @@ region text
         if in_w < math.scale_q16_min1(100, sc) then in_w = math.scale_q16_min1(100, sc) end
 
         local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
+        local accent700: u32 = color.accent_shade(st.accent, color.SHADE_700 as u32)
         local no_match: bool = (st.search_len > 0 and st.search_matches == 0)
 
         // Linked <search-field> with Strawberry .error tint on 0 matches
@@ -4409,7 +4480,7 @@ region text
         if no_match then
             local err_fill: u32 = 0x1FC6262E
             if light then err_fill = 0x14C6262E end
-            blit.blend_straight_rect(surf_dst, in_x + border_h, in_y + border_h, in_w - border_h * 2, in_h - border_h * 2, err_fill)
+            fill_linear_rect(surf_dst, in_x + border_h, in_y + border_h, in_w - border_h * 2, in_h - border_h * 2, err_fill)
         end
 
         // Leading search icon inside field
@@ -4512,58 +4583,117 @@ region text
         ls_b.fg = btn_fg
         ls_b.align = 1
 
-        // Next match (go-down-symbolic / pan-down-symbolic)
+        // Next match (go-down-symbolic / pan-down-symbolic) — linked left segment
         local nxt_x: i32 = math.scale_q16(nxt_x_pt, sc)
-        local bspec: surf.RoundedBoxSpec
-        bspec.x = nxt_x
-        bspec.y = in_y
-        bspec.width = btn_w
-        bspec.height = in_h
-        bspec.radius_px = 0
-        bspec._pad = 0
-        bspec.fill_top = scm.tab_act_bg
-        bspec.fill_bottom = scm.tab_act_bg
-        bspec.border_color = scm.hb_border
-        bspec.highlight_color = 0
-        surf.draw_bordered_box(surf_dst, &bspec)
+        local prv_x: i32 = math.scale_q16(prv_x_pt, sc)
+        local nxt_w: i32 = prv_x - nxt_x
+        if nxt_w < 1 then nxt_w = btn_w end
+        local nxt_hov: bool = (st.chrome_hover == CHROME_SEARCH_NEXT)
+        local bspec: surf.CornerBoxSpec = {
+            x = nxt_x, y = in_y, width = nxt_w, height = in_h,
+            radius_tl = rad4, radius_tr = 0, radius_br = 0, radius_bl = rad4,
+            border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            ..0,
+        }
+        if light then
+            if nxt_hov then
+                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFF3F3F3; bspec.border_argb = 0x80000000
+            else
+                bspec.fill_top_argb = 0xFFFAFAFA; bspec.fill_bottom_argb = 0xFFEDEDED; bspec.border_argb = 0x64000000
+            end
+            bspec.inner_highlight_argb = 0xCCFFFFFF
+        else
+            if nxt_hov then
+                bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
+            else
+                bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
+            end
+            bspec.inner_highlight_argb = 0x12B0B0B0
+        end
+        surf.draw_bordered_box_ex(surf_dst, &bspec)
         local sb_ib: IconBox
-        sb_ib.x = nxt_x + ((btn_w - ico_sz) >> 1)
+        sb_ib.x = nxt_x + ((nxt_w - ico_sz) >> 1)
         sb_ib.y = ico_y
         sb_ib.size = ico_sz
         sb_ib.tint = btn_fg
         if not draw_icon(surf_dst, res, "go-down-symbolic", 16, &sb_ib) then
             if not draw_icon(surf_dst, res, "pan-down-symbolic", 17, &sb_ib) then
                 ls_b.x = nxt_x
+                ls_b.w = nxt_w
                 draw_label(surf_dst, res, &ls_b, "v", 1)
             end
         end
 
-        // Prev match (go-up-symbolic / pan-up-symbolic)
-        local prv_x: i32 = math.scale_q16(prv_x_pt, sc)
+        // Prev match (go-up-symbolic / pan-up-symbolic) — linked right segment (omits left border)
+        local prv_hov: bool = (st.chrome_hover == CHROME_SEARCH_PREV)
         bspec.x = prv_x
-        surf.draw_bordered_box(surf_dst, &bspec)
+        bspec.width = btn_w
+        bspec.radius_tl = 0
+        bspec.radius_bl = 0
+        bspec.radius_tr = rad4
+        bspec.radius_br = rad4
+        bspec.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+        if light then
+            if prv_hov then
+                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFF3F3F3; bspec.border_argb = 0x80000000
+            else
+                bspec.fill_top_argb = 0xFFFAFAFA; bspec.fill_bottom_argb = 0xFFEDEDED; bspec.border_argb = 0x64000000
+            end
+            bspec.inner_highlight_argb = 0xCCFFFFFF
+        else
+            if prv_hov then
+                bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
+            else
+                bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
+            end
+            bspec.inner_highlight_argb = 0x12B0B0B0
+        end
+        surf.draw_bordered_box_ex(surf_dst, &bspec)
         sb_ib.x = prv_x + ((btn_w - ico_sz) >> 1)
         if not draw_icon(surf_dst, res, "go-up-symbolic", 14, &sb_ib) then
             if not draw_icon(surf_dst, res, "pan-up-symbolic", 15, &sb_ib) then
                 ls_b.x = prv_x
+                ls_b.w = btn_w
                 draw_label(surf_dst, res, &ls_b, "^", 1)
             end
         end
 
-        // Cyclic wrap toggle (recessed active tint when ON)
+        // Cyclic wrap toggle (accented active fill with Yellow-safe ink, else Pantheon raised button)
         local cyc_x: i32 = math.scale_q16(cyc_x_pt, sc)
+        local cyc_hov: bool = (st.chrome_hover == CHROME_SEARCH_CYCLIC)
         bspec.x = cyc_x
-        bspec.radius_px = rad4
+        bspec.width = btn_w
+        bspec.radius_tl = rad4
+        bspec.radius_tr = rad4
+        bspec.radius_br = rad4
+        bspec.radius_bl = rad4
+        bspec.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
         if st.search_cyclic ~= 0 and st.search_len > 0 then
-            bspec.fill_top = accent500
-            bspec.fill_bottom = accent500
-            sb_ib.tint = 0xFFFFFFFF
+            bspec.fill_top_argb = accent500
+            bspec.fill_bottom_argb = accent700
+            bspec.border_argb = accent700
+            bspec.inner_highlight_argb = 0x28FFFFFF
+            sb_ib.tint = accent_on_fill(st.accent)
         else
-            bspec.fill_top = scm.tab_act_bg
-            bspec.fill_bottom = scm.tab_act_bg
+            if light then
+                if cyc_hov then
+                    bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFF3F3F3; bspec.border_argb = 0x80000000
+                else
+                    bspec.fill_top_argb = 0xFFFAFAFA; bspec.fill_bottom_argb = 0xFFEDEDED; bspec.border_argb = 0x64000000
+                end
+                bspec.inner_highlight_argb = 0xCCFFFFFF
+            else
+                if cyc_hov then
+                    bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
+                else
+                    bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
+                end
+                bspec.inner_highlight_argb = 0x12B0B0B0
+            end
             sb_ib.tint = btn_fg
         end
-        surf.draw_bordered_box(surf_dst, &bspec)
+        surf.draw_bordered_box_ex(surf_dst, &bspec)
         sb_ib.x = cyc_x + ((btn_w - ico_sz) >> 1)
         local drew_cyc: bool = false
         if st.search_cyclic ~= 0 then
@@ -4574,17 +4704,28 @@ region text
         if not drew_cyc then
             if not draw_icon(surf_dst, res, "view-refresh-symbolic", 21, &sb_ib) then
                 ls_b.x = cyc_x
+                ls_b.w = btn_w
                 ls_b.fg = sb_ib.tint
                 draw_label(surf_dst, res, &ls_b, "C", 1)
             end
         end
 
-        // Trailing Close Search button
+        // Trailing Close Search button (with hover pill)
         local cls_x: i32 = math.scale_q16(cls_x_pt, sc)
+        if st.chrome_hover == CHROME_SEARCH_CLOSE then
+            local c_pill: surf.RoundedBoxSpec = {
+                x = cls_x, y = in_y, width = btn_w, height = in_h,
+                radius_px = rad4,
+                fill_top = scm.tab_hov_bg, fill_bottom = scm.tab_hov_bg,
+                ..0,
+            }
+            surf.draw_rounded_box(surf_dst, &c_pill)
+        end
         sb_ib.x = cls_x + ((btn_w - ico_sz) >> 1)
         sb_ib.tint = scm.hb_fg
         if not draw_icon(surf_dst, res, "window-close-symbolic", 21, &sb_ib) then
             ls_b.x = cls_x
+            ls_b.w = btn_w
             ls_b.fg = scm.hb_fg
             draw_label(surf_dst, res, &ls_b, "x", 1)
         end
@@ -4765,7 +4906,7 @@ region text
                         blit.fill_rect(surf_dst, rx, ry, bw, rh, scm.cursor)
                     else
                         local bw: i32 = math.scale_q16_min1(1, st.scale_q16)
-                        blit.blend_straight_rect(surf_dst, rx, ry, bw, rh, 0x8C839496)
+                        fill_linear_rect(surf_dst, rx, ry, bw, rh, 0x8C839496)
                     end
                 elseif cur_shape == CURSOR_UNDERLINE then
                     if st.focused ~= 0 then
@@ -4773,7 +4914,7 @@ region text
                         blit.fill_rect(surf_dst, rx, ry + rh - bh, cw, bh, scm.cursor)
                     else
                         local bh: i32 = math.scale_q16_min1(1, st.scale_q16)
-                        blit.blend_straight_rect(surf_dst, rx, ry + rh - bh, cw, bh, 0x8C839496)
+                        fill_linear_rect(surf_dst, rx, ry + rh - bh, cw, bh, 0x8C839496)
                     end
                 end
             end
@@ -4816,52 +4957,73 @@ region text
     function draw_pill_switch(surf_dst: *blit.BlitSurface, x: i32, y: i32, sc: u32, accent500: u32, flags: u32)
         local on: bool = (flags & 1) ~= 0
         local light: bool = (flags & 2) ~= 0
+        local hov: bool = (flags & 4) ~= 0
         local sw_w: i32 = math.scale_q16_min1(34, sc)
         local sw_h: i32 = math.scale_q16_min1(18, sc)
-        local track: surf.RoundedBoxSpec
-        track.x = x
-        track.y = y
-        track.width = sw_w
-        track.height = sw_h
-        track.radius_px = sw_h >> 1
-        track._pad = 0
-        if on then
-            track.fill_top = accent500
-            track.fill_bottom = accent500
-            track.border_color = 0
+        local tr_rad: i32 = sw_h >> 1
+        local bdr: u32 = 0x8C000000
+        if light then
+            if hov then bdr = 0x7C000000 else bdr = 0x64000000 end
         else
+            if hov then bdr = 0xB8000000 end
+        end
+
+        local track: surf.CornerBoxSpec = {
+            x = x, y = y, width = sw_w, height = sw_h,
+            radius_tl = tr_rad, radius_tr = tr_rad, radius_br = tr_rad, radius_bl = tr_rad,
+            border_argb = bdr, border_width_px = 1,
+            ..0,
+        }
+        if on then
+            track.fill_top_argb = accent500
+            track.fill_bottom_argb = accent500
+            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+            if light then track.inner_highlight_argb = 0x28FFFFFF else track.inner_highlight_argb = 0x12B0B0B0 end
+        else
+            track.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_INSET_RIM as u32)
             if light then
-                track.fill_top = 0xFFCBCBCB
-                track.fill_bottom = 0xFFCBCBCB
-                track.border_color = 0xFFB0B0B0
+                if hov then track.fill_top_argb = 0xFFD2D2D2 else track.fill_top_argb = 0xFFDCDCDC end
+                track.fill_bottom_argb = 0xFFE6E6E6
+                track.inner_highlight_argb = 0x20000000
             else
-                track.fill_top = 0xFF4A4A4A
-                track.fill_bottom = 0xFF4A4A4A
-                track.border_color = 0xFF5C5C5C
+                if hov then track.fill_top_argb = 0xFF323232 else track.fill_top_argb = 0xFF282828 end
+                track.fill_bottom_argb = 0xFF333333
+                track.inner_highlight_argb = 0x28000000
             end
         end
-        track.highlight_color = 0
-        surf.draw_bordered_box(surf_dst, &track)
+        surf.draw_bordered_box_ex(surf_dst, &track)
 
         local inset: i32 = math.scale_q16_min1(2, sc)
         local knob_sz: i32 = sw_h - inset * 2
         if knob_sz < 4 then knob_sz = 4 end
-        local knob: surf.RoundedBoxSpec
-        if on then
-            knob.x = x + sw_w - inset - knob_sz
-        else
-            knob.x = x + inset
+        local kx: i32 = x + inset
+        if on then kx = x + sw_w - inset - knob_sz end
+        local ky: i32 = y + inset
+        local k_rad: i32 = knob_sz >> 1
+
+        local ksh: effects.ShadowSpec = {
+            x = kx, y = ky, width = knob_sz, height = knob_sz,
+            corner_radius = k_rad,
+            offset_y = math.scale_q16_min1(1, sc),
+            spread = math.scale_q16_min1(2, sc),
+            alpha = 110,
+        }
+        if not light then ksh.alpha = 160 end
+        effects.draw_elevation_shadow(surf_dst, &ksh)
+
+        local knob: surf.CornerBoxSpec = {
+            x = kx, y = ky, width = knob_sz, height = knob_sz,
+            radius_tl = k_rad, radius_tr = k_rad, radius_br = k_rad, radius_bl = k_rad,
+            fill_top_argb = 0xFFFFFFFF, fill_bottom_argb = 0xFFF2F2F2,
+            border_argb = bdr, border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            inner_highlight_argb = 0xCCFFFFFF,
+        }
+        if not light then
+            knob.fill_top_argb = 0xFFF4F4F4
+            knob.fill_bottom_argb = 0xFFE6E6E6
         end
-        knob.y = y + inset
-        knob.width = knob_sz
-        knob.height = knob_sz
-        knob.radius_px = knob_sz >> 1
-        knob._pad = 0
-        knob.fill_top = 0xFFFFFFFF
-        knob.fill_bottom = 0xFFF2F2F2
-        knob.border_color = 0x26000000
-        knob.highlight_color = 0
-        surf.draw_bordered_box(surf_dst, &knob)
+        surf.draw_bordered_box_ex(surf_dst, &knob)
     end
 
     function paint_zoom_overlay(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources)
@@ -4920,6 +5082,38 @@ region text
         draw_label(surf_dst, res, &ls, &zbuf[0], zlen as u64)
     end
 
+    function draw_popover_frame(surf_dst: *blit.BlitSurface, fr: *const FrameRect, sc: u32, scm: *const SchemeColors, is_dialog: bool)
+        local rad6: i32 = math.scale_q16_min1(6, sc)
+        local light: bool = (scm.is_light ~= 0)
+        local sh: effects.ShadowSpec
+        sh.x = fr.x
+        sh.y = fr.y
+        sh.width = fr.w
+        sh.height = fr.h
+        sh.corner_radius = rad6
+        if is_dialog then
+            sh.offset_y = math.scale_q16_min1(8, sc)
+            sh.spread = math.scale_q16_min1(22, sc)
+            if light then sh.alpha = 176 else sh.alpha = 200 end
+        else
+            sh.offset_y = math.scale_q16_min1(4, sc)
+            sh.spread = math.scale_q16_min1(12, sc)
+            if light then sh.alpha = 148 else sh.alpha = 200 end
+        end
+        effects.draw_elevation_shadow(surf_dst, &sh)
+
+        local mbox: surf.CornerBoxSpec = {
+            x = fr.x, y = fr.y, width = fr.w, height = fr.h,
+            radius_tl = rad6, radius_tr = rad6, radius_br = rad6, radius_bl = rad6,
+            fill_top_argb = scm.pop_bg, fill_bottom_argb = scm.pop_bg,
+            border_argb = scm.pop_border, border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            inner_highlight_argb = scm.pop_hi,
+        }
+        if is_dialog and light then mbox.border_argb = 0x72000000 end
+        surf.draw_bordered_box_ex(surf_dst, &mbox)
+    end
+
     function paint_ctx_menu(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
         if st.ctx_open == 0 then return end
         local sc: u32 = st.scale_q16
@@ -4930,33 +5124,10 @@ region text
         local sep_h: i32 = math.scale_q16_min1(CTX_SEP_H_PT, sc)
         local pad: i32 = math.scale_q16(CTX_PAD_PT, sc)
         local h: i32 = CTX_ITEMS * row_h + sep_h + pad * 2
-        local rad6: i32 = math.scale_q16_min1(6, sc)
 
-        local sh: effects.ShadowSpec
-        sh.x = x
-        sh.y = y
-        sh.width = w
-        sh.height = h
-        sh.corner_radius = rad6
-        sh.offset_y = math.scale_q16_min1(4, sc)
-        sh.spread = math.scale_q16_min1(12, sc)
-        sh.alpha = 72
-        effects.draw_elevation_shadow(surf_dst, &sh)
+        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
+        draw_popover_frame(surf_dst, &pfr, sc, scm, false)
 
-        local mbox: surf.RoundedBoxSpec
-        mbox.x = x
-        mbox.y = y
-        mbox.width = w
-        mbox.height = h
-        mbox.radius_px = rad6
-        mbox._pad = 0
-        mbox.fill_top = scm.pop_bg
-        mbox.fill_bottom = scm.pop_bg
-        mbox.border_color = scm.pop_border
-        mbox.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &mbox)
-
-        local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
         local ppem: u32 = ((12 * sc) + 512) >> 10
         local spem: u32 = ((10 * sc) + 512) >> 10
         local tab: *const TabState = &st.tabs[st.active_tab]
@@ -4969,7 +5140,7 @@ region text
             if idx >= 4 then
                 if idx == 4 then
                     local sy: i32 = ry + (sep_h >> 1)
-                    blit.fill_rect(surf_dst, x + math.scale_q16(8, sc), sy, w - math.scale_q16(16, sc), math.scale_q16_min1(1, sc), scm.pop_border)
+                    fill_linear_rect(surf_dst, x + math.scale_q16(8, sc), sy, w - math.scale_q16(16, sc), math.scale_q16_min1(1, sc), scm.tab_sep)
                 end
                 ry += sep_h
             end
@@ -4983,8 +5154,8 @@ region text
                 hbox.height = row_h
                 hbox.radius_px = math.scale_q16_min1(4, sc)
                 hbox._pad = 0
-                hbox.fill_top = accent500
-                hbox.fill_bottom = accent500
+                hbox.fill_top = scm.menu_hov
+                hbox.fill_bottom = scm.menu_hov
                 hbox.border_color = 0
                 hbox.highlight_color = 0
                 surf.draw_rounded_box(surf_dst, &hbox)
@@ -4992,10 +5163,6 @@ region text
             local fg_l: u32 = scm.pop_fg
             local fg_s: u32 = scm.pop_dim
             if disabled then fg_l = scm.pop_dim end
-            if hov then
-                fg_l = 0xFFFFFFFF
-                fg_s = 0xE0FFFFFF
-            end
             local ls_l: LabelSpec
             ls_l.face = font.FACE_SANS_REGULAR as u32
             ls_l.ppem_q6 = ppem
@@ -5052,33 +5219,10 @@ region text
         local sep_h: i32 = math.scale_q16_min1(CTX_SEP_H_PT, sc)
         local pad: i32 = math.scale_q16(CTX_PAD_PT, sc)
         local h: i32 = TAB_CTX_ITEMS * row_h + sep_h + pad * 2
-        local rad6: i32 = math.scale_q16_min1(6, sc)
 
-        local sh: effects.ShadowSpec
-        sh.x = x
-        sh.y = y
-        sh.width = w
-        sh.height = h
-        sh.corner_radius = rad6
-        sh.offset_y = math.scale_q16_min1(4, sc)
-        sh.spread = math.scale_q16_min1(12, sc)
-        sh.alpha = 72
-        effects.draw_elevation_shadow(surf_dst, &sh)
+        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
+        draw_popover_frame(surf_dst, &pfr, sc, scm, false)
 
-        local mbox: surf.RoundedBoxSpec
-        mbox.x = x
-        mbox.y = y
-        mbox.width = w
-        mbox.height = h
-        mbox.radius_px = rad6
-        mbox._pad = 0
-        mbox.fill_top = scm.pop_bg
-        mbox.fill_bottom = scm.pop_bg
-        mbox.border_color = scm.pop_border
-        mbox.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &mbox)
-
-        local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
         local ppem: u32 = ((12 * sc) + 512) >> 10
         local spem: u32 = ((10 * sc) + 512) >> 10
         local tgt: u32 = st.tab_ctx_target as u32
@@ -5089,7 +5233,7 @@ region text
             if idx >= 1 then
                 if idx == 1 then
                     local sy: i32 = ry + (sep_h >> 1)
-                    blit.fill_rect(surf_dst, x + math.scale_q16(8, sc), sy, w - math.scale_q16(16, sc), math.scale_q16_min1(1, sc), scm.pop_border)
+                    fill_linear_rect(surf_dst, x + math.scale_q16(8, sc), sy, w - math.scale_q16(16, sc), math.scale_q16_min1(1, sc), scm.tab_sep)
                 end
                 ry += sep_h
             end
@@ -5105,8 +5249,8 @@ region text
                 hbox.height = row_h
                 hbox.radius_px = math.scale_q16_min1(4, sc)
                 hbox._pad = 0
-                hbox.fill_top = accent500
-                hbox.fill_bottom = accent500
+                hbox.fill_top = scm.menu_hov
+                hbox.fill_bottom = scm.menu_hov
                 hbox.border_color = 0
                 hbox.highlight_color = 0
                 surf.draw_rounded_box(surf_dst, &hbox)
@@ -5114,10 +5258,6 @@ region text
             local fg_l: u32 = scm.pop_fg
             local fg_s: u32 = scm.pop_dim
             if disabled then fg_l = scm.pop_dim end
-            if hov then
-                fg_l = 0xFFFFFFFF
-                fg_s = 0xE0FFFFFF
-            end
             local ls_l: LabelSpec
             ls_l.face = font.FACE_SANS_REGULAR as u32
             ls_l.ppem_q6 = ppem
@@ -5168,33 +5308,10 @@ region text
         local row_h: i32 = math.scale_q16_min1(CTX_ROW_H_PT, sc)
         local pad: i32 = math.scale_q16(CTX_PAD_PT, sc)
         local h: i32 = (vis as i32) * row_h + pad * 2
-        local rad6: i32 = math.scale_q16_min1(6, sc)
 
-        local sh: effects.ShadowSpec
-        sh.x = x
-        sh.y = y
-        sh.width = w
-        sh.height = h
-        sh.corner_radius = rad6
-        sh.offset_y = math.scale_q16_min1(4, sc)
-        sh.spread = math.scale_q16_min1(12, sc)
-        sh.alpha = 72
-        effects.draw_elevation_shadow(surf_dst, &sh)
+        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
+        draw_popover_frame(surf_dst, &pfr, sc, scm, false)
 
-        local mbox: surf.RoundedBoxSpec
-        mbox.x = x
-        mbox.y = y
-        mbox.width = w
-        mbox.height = h
-        mbox.radius_px = rad6
-        mbox._pad = 0
-        mbox.fill_top = scm.pop_bg
-        mbox.fill_bottom = scm.pop_bg
-        mbox.border_color = scm.pop_border
-        mbox.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &mbox)
-
-        local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
         local ppem: u32 = ((12 * sc) + 512) >> 10
         local i: u32 = 0
         while i < vis do
@@ -5208,8 +5325,8 @@ region text
                 hbox.height = row_h
                 hbox.radius_px = math.scale_q16_min1(4, sc)
                 hbox._pad = 0
-                hbox.fill_top = accent500
-                hbox.fill_bottom = accent500
+                hbox.fill_top = scm.menu_hov
+                hbox.fill_bottom = scm.menu_hov
                 hbox.border_color = 0
                 hbox.highlight_color = 0
                 surf.draw_rounded_box(surf_dst, &hbox)
@@ -5221,7 +5338,7 @@ region text
             ls.y = ry
             ls.w = w - pad * 2 - math.scale_q16(20, sc)
             ls.h = row_h
-            if hov then ls.fg = 0xFFFFFFFF else ls.fg = scm.pop_fg end
+            ls.fg = scm.pop_fg
             ls.align = 0
             blit.set_clip(surf_dst, ls.x, ry, ls.x + ls.w, ry + row_h)
             draw_label(surf_dst, res, &ls, &st.closed_tabs[i].title[0], st.closed_tabs[i].title_len as u64)
@@ -5243,40 +5360,18 @@ region text
         local y: i32 = math.scale_q16(my_pt, sc)
         local w: i32 = math.scale_q16_min1(MENU_W_PT, sc)
         local h: i32 = math.scale_q16_min1(mh_pt, sc)
-        local rad6: i32 = math.scale_q16_min1(6, sc)
         local rad4: i32 = math.scale_q16_min1(4, sc)
         local border_h: i32 = math.scale_q16_min1(1, sc)
 
-        local sh: effects.ShadowSpec
-        sh.x = x
-        sh.y = y
-        sh.width = w
-        sh.height = h
-        sh.corner_radius = rad6
-        sh.offset_y = math.scale_q16_min1(4, sc)
-        sh.spread = math.scale_q16_min1(14, sc)
-        sh.alpha = 80
-        effects.draw_elevation_shadow(surf_dst, &sh)
-
-        local mbox: surf.RoundedBoxSpec
-        mbox.x = x
-        mbox.y = y
-        mbox.width = w
-        mbox.height = h
-        mbox.radius_px = rad6
-        mbox._pad = 0
-        mbox.fill_top = scm.pop_bg
-        mbox.fill_bottom = scm.pop_bg
-        mbox.border_color = scm.pop_border
-        mbox.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &mbox)
+        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
+        draw_popover_frame(surf_dst, &pfr, sc, scm, false)
 
         local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
+        local accent700: u32 = color.accent_shade(st.accent, color.SHADE_700 as u32)
+        local on_accent: u32 = accent_on_fill(st.accent)
         local ppem13: u32 = ((13 * sc) + 512) >> 10
         local ppem12: u32 = ((12 * sc) + 512) >> 10
         local ppem10: u32 = ((10 * sc) + 512) >> 10
-        local seg_bg: u32 = 0x14FFFFFF
-        if light then seg_bg = 0x0E000000 end
 
         // Section 1: Linked homogeneous 3-button zoom capsule (- | 100% | +)
         local pct_buf: [12]u8
@@ -5287,29 +5382,43 @@ region text
         local bi: i32 = 0
         while bi < 3 do
             local bx: i32 = x + math.scale_q16(12 + bi * 92, sc)
-            local bw: i32 = math.scale_q16_min1(92, sc)
+            local bx_next: i32 = x + math.scale_q16(12 + (bi + 1) * 92, sc)
+            local bw: i32 = bx_next - bx
+            if bw < 1 then bw = math.scale_q16_min1(92, sc) end
             local by: i32 = y + math.scale_q16(10, sc)
             local bh: i32 = math.scale_q16_min1(28, sc)
-            local pbox: surf.RoundedBoxSpec
-            pbox.x = bx
-            pbox.y = by
-            pbox.width = bw
-            pbox.height = bh
-            if bi == 1 then pbox.radius_px = 0 else pbox.radius_px = rad4 end
-            pbox._pad = 0
-            if st.menu_hover == bi then
-                pbox.fill_top = accent500
-                pbox.fill_bottom = accent500
+            local pbox: surf.CornerBoxSpec = {
+                x = bx, y = by, width = bw, height = bh,
+                border_width_px = 1,
+                ..0,
+            }
+            if bi == 0 then
+                pbox.radius_tl = rad4; pbox.radius_bl = rad4
+                pbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+            elseif bi == 1 then
+                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
             else
-                pbox.fill_top = seg_bg
-                pbox.fill_bottom = seg_bg
+                pbox.radius_tr = rad4; pbox.radius_br = rad4
+                pbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
             end
-            pbox.border_color = scm.pop_border
-            pbox.highlight_color = 0
-            surf.draw_bordered_box(surf_dst, &pbox)
+            if light then
+                if st.menu_hover == bi then
+                    pbox.fill_top_argb = 0xFFFFFFFF; pbox.fill_bottom_argb = 0xFFF3F3F3; pbox.border_argb = 0x80000000
+                else
+                    pbox.fill_top_argb = 0xFFFAFAFA; pbox.fill_bottom_argb = 0xFFEDEDED; pbox.border_argb = 0x64000000
+                end
+                pbox.inner_highlight_argb = 0xCCFFFFFF
+            else
+                if st.menu_hover == bi then
+                    pbox.fill_top_argb = 0xFF4F4F4F; pbox.fill_bottom_argb = 0xFF434343; pbox.border_argb = 0xB8000000
+                else
+                    pbox.fill_top_argb = 0xFF454545; pbox.fill_bottom_argb = 0xFF3B3B3B; pbox.border_argb = 0x8C000000
+                end
+                pbox.inner_highlight_argb = 0x12B0B0B0
+            end
+            surf.draw_bordered_box_ex(surf_dst, &pbox)
 
             local fg_b: u32 = scm.pop_fg
-            if st.menu_hover == bi then fg_b = 0xFFFFFFFF end
             local ls_fb: LabelSpec
             ls_fb.face = font.FACE_SANS_MEDIUM as u32
             ls_fb.ppem_q6 = ppem12
@@ -5340,7 +5449,7 @@ region text
         end
 
         // Hairline 1
-        blit.fill_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(44, sc), w - math.scale_q16(24, sc), border_h, scm.pop_border)
+        fill_linear_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(44, sc), w - math.scale_q16(24, sc), border_h, scm.tab_sep)
 
         // Section 2: Follow System Style + Collapsible 4 circular 28 pt color swatches
         local fy: i32 = y + math.scale_q16(50, sc)
@@ -5372,6 +5481,7 @@ region text
         local flw_flags: u32 = 0
         if st.follow_system_style ~= 0 then flw_flags |= 1 end
         if light then flw_flags |= 2 end
+        if st.menu_hover == 3 then flw_flags |= 4 end
         draw_pill_switch(surf_dst, x + w - math.scale_q16(46, sc), fy + math.scale_q16(5, sc), sc, accent500, flw_flags)
 
         local div2_pt: i32 = 82
@@ -5379,13 +5489,14 @@ region text
             // 4 circular 28 pt swatches: High Contrast | Solarized Light | Dark | Solarized Dark
             local sw_sz: i32 = math.scale_q16_min1(28, sc)
             local sw_y: i32 = y + math.scale_q16(84, sc)
+            local ring_pad: i32 = math.scale_q16_min1(2, sc)
             local si: i32 = 0
             while si < 4 do
                 local cx_pt: i32 = 45 + si * 70
                 local sw_x: i32 = x + math.scale_q16(cx_pt - 14, sc)
                 local target_scm: u32 = SCHEME_HIGH_CON
                 local sw_fill: u32 = 0xFFFFFFFF
-                local sw_chk: u32 = 0xFF333333
+                local sw_chk: u32 = 0xFF262626
                 if si == 1 then
                     target_scm = SCHEME_SOL_LIGHT
                     sw_fill = 0xFFFDF6E3
@@ -5400,6 +5511,17 @@ region text
                     sw_chk = 0xFF93A1A1
                 end
                 local active_s: bool = (st.scheme == target_scm)
+                if active_s or st.menu_hover == 10 + si then
+                    local ring: surf.RoundedBoxSpec = {
+                        x = sw_x - ring_pad, y = sw_y - ring_pad,
+                        width = sw_sz + (ring_pad * 2), height = sw_sz + (ring_pad * 2),
+                        radius_px = (sw_sz + (ring_pad * 2)) >> 1,
+                        fill_top = accent500, fill_bottom = accent500,
+                        border_color = accent700, highlight_color = 0,
+                        ..0,
+                    }
+                    surf.draw_bordered_box(surf_dst, &ring)
+                end
                 local swb: surf.RoundedBoxSpec
                 swb.x = sw_x
                 swb.y = sw_y
@@ -5409,11 +5531,7 @@ region text
                 swb._pad = 0
                 swb.fill_top = sw_fill
                 swb.fill_bottom = sw_fill
-                if active_s or st.menu_hover == 10 + si then
-                    swb.border_color = accent500
-                else
-                    swb.border_color = scm.pop_border
-                end
+                if light then swb.border_color = 0x64000000 else swb.border_color = 0x8C000000 end
                 swb.highlight_color = 0
                 surf.draw_bordered_box(surf_dst, &swb)
 
@@ -5462,7 +5580,7 @@ region text
         end
 
         // Hairline 2
-        blit.fill_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(div2_pt, sc), w - math.scale_q16(24, sc), border_h, scm.pop_border)
+        fill_linear_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(div2_pt, sc), w - math.scale_q16(24, sc), border_h, scm.tab_sep)
 
         // Section 3: Segmented Cursor Shape selector (Block | I-Beam | Underline)
         local sec3_pt: i32 = div2_pt + 6
@@ -5480,33 +5598,48 @@ region text
         local ci: i32 = 0
         while ci < 3 do
             local cx: i32 = x + math.scale_q16(12 + ci * 92, sc)
-            local cw: i32 = math.scale_q16_min1(92, sc)
+            local cx_next: i32 = x + math.scale_q16(12 + (ci + 1) * 92, sc)
+            local cw: i32 = cx_next - cx
+            if cw < 1 then cw = math.scale_q16_min1(92, sc) end
             local cy: i32 = y + math.scale_q16(sec3_pt + 16, sc)
             local ch: i32 = math.scale_q16_min1(26, sc)
             local is_cur_s: bool = (st.cursor_shape == (ci as u8))
             local is_hov_s: bool = (st.menu_hover == 20 + ci)
-            local cbox: surf.RoundedBoxSpec
-            cbox.x = cx
-            cbox.y = cy
-            cbox.width = cw
-            cbox.height = ch
-            if ci == 1 then cbox.radius_px = 0 else cbox.radius_px = rad4 end
-            cbox._pad = 0
-            if is_cur_s then
-                cbox.fill_top = accent500
-                cbox.fill_bottom = accent500
-                cbox.border_color = accent500
-            elseif is_hov_s then
-                cbox.fill_top = scm.tab_hov_bg
-                cbox.fill_bottom = scm.tab_hov_bg
-                cbox.border_color = scm.pop_border
+            local cbox: surf.CornerBoxSpec = {
+                x = cx, y = cy, width = cw, height = ch,
+                border_width_px = 1,
+                ..0,
+            }
+            if ci == 0 then
+                cbox.radius_tl = rad4; cbox.radius_bl = rad4
+                cbox.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
+            elseif ci == 1 then
+                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
             else
-                cbox.fill_top = seg_bg
-                cbox.fill_bottom = seg_bg
-                cbox.border_color = scm.pop_border
+                cbox.radius_tr = rad4; cbox.radius_br = rad4
+                cbox.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
             end
-            cbox.highlight_color = 0
-            surf.draw_bordered_box(surf_dst, &cbox)
+            if is_cur_s then
+                cbox.fill_top_argb = accent500
+                cbox.fill_bottom_argb = accent700
+                cbox.border_argb = accent700
+                cbox.inner_highlight_argb = 0x28FFFFFF
+            elseif light then
+                if is_hov_s then
+                    cbox.fill_top_argb = 0xFFFFFFFF; cbox.fill_bottom_argb = 0xFFF3F3F3; cbox.border_argb = 0x80000000
+                else
+                    cbox.fill_top_argb = 0xFFFAFAFA; cbox.fill_bottom_argb = 0xFFEDEDED; cbox.border_argb = 0x64000000
+                end
+                cbox.inner_highlight_argb = 0xCCFFFFFF
+            else
+                if is_hov_s then
+                    cbox.fill_top_argb = 0xFF4F4F4F; cbox.fill_bottom_argb = 0xFF434343; cbox.border_argb = 0xB8000000
+                else
+                    cbox.fill_top_argb = 0xFF454545; cbox.fill_bottom_argb = 0xFF3B3B3B; cbox.border_argb = 0x8C000000
+                end
+                cbox.inner_highlight_argb = 0x12B0B0B0
+            end
+            surf.draw_bordered_box_ex(surf_dst, &cbox)
 
             local ls_cs: LabelSpec
             if is_cur_s then ls_cs.face = font.FACE_SANS_SEMIBOLD as u32 else ls_cs.face = font.FACE_SANS_REGULAR as u32 end
@@ -5515,7 +5648,7 @@ region text
             ls_cs.y = cy
             ls_cs.w = cw
             ls_cs.h = ch
-            if is_cur_s then ls_cs.fg = 0xFFFFFFFF else ls_cs.fg = scm.pop_fg end
+            if is_cur_s then ls_cs.fg = on_accent else ls_cs.fg = scm.pop_fg end
             ls_cs.align = 1
             if ci == 0 then
                 draw_label(surf_dst, res, &ls_cs, "Block", 5)
@@ -5529,7 +5662,7 @@ region text
 
         // Hairline 3
         local div3_pt: i32 = sec3_pt + 48
-        blit.fill_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(div3_pt, sc), w - math.scale_q16(24, sc), border_h, scm.pop_border)
+        fill_linear_rect(surf_dst, x + math.scale_q16(12, sc), y + math.scale_q16(div3_pt, sc), w - math.scale_q16(24, sc), border_h, scm.tab_sep)
 
         // Section 4: 3 Toggle Switch rows (Natural Copy/Paste, Unsafe Paste Alert, Auto-hide Tab Bar)
         local sec4_pt: i32 = div3_pt + 6
@@ -5594,6 +5727,7 @@ region text
             local sw_flags: u32 = 0
             if is_on then sw_flags |= 1 end
             if light then sw_flags |= 2 end
+            if st.menu_hover == 30 + ti then sw_flags |= 4 end
             draw_pill_switch(surf_dst, x + w - math.scale_q16(46, sc), ry + math.scale_q16(4, sc), sc, accent500, sw_flags)
             ti += 1
         end
@@ -5604,8 +5738,8 @@ region text
         local sc: u32 = st.scale_q16
         local light: bool = (scm.is_light ~= 0)
 
-        // Dim backdrop scrim (rgba(0,0,0,0.45))
-        blit.blend_straight_rect(surf_dst, 0, 0, st.native_w, st.native_h, 0x73000000)
+        // Dim backdrop scrim (12-bit linear-light)
+        fill_linear_rect(surf_dst, 0, 0, st.native_w, st.native_h, 0x73000000)
 
         local dx_pt: i32 = 0
         local dy_pt: i32 = 0
@@ -5617,32 +5751,10 @@ region text
         local y: i32 = math.scale_q16(dy_pt, sc)
         local w: i32 = math.scale_q16_min1(dw_pt, sc)
         local h: i32 = math.scale_q16_min1(dh_pt, sc)
-        local rad6: i32 = math.scale_q16_min1(6, sc)
         local rad4: i32 = math.scale_q16_min1(4, sc)
 
-        local sh: effects.ShadowSpec
-        sh.x = x
-        sh.y = y
-        sh.width = w
-        sh.height = h
-        sh.corner_radius = rad6
-        sh.offset_y = math.scale_q16_min1(8, sc)
-        sh.spread = math.scale_q16_min1(22, sc)
-        sh.alpha = 110
-        effects.draw_elevation_shadow(surf_dst, &sh)
-
-        local dbox: surf.RoundedBoxSpec
-        dbox.x = x
-        dbox.y = y
-        dbox.width = w
-        dbox.height = h
-        dbox.radius_px = rad6
-        dbox._pad = 0
-        dbox.fill_top = scm.pop_bg
-        dbox.fill_bottom = scm.pop_bg
-        dbox.border_color = scm.pop_border
-        dbox.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &dbox)
+        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
+        draw_popover_frame(surf_dst, &pfr, sc, scm, true)
 
         // 48x48 pt dialog-warning icon (top-left)
         local ico_sz: i32 = math.scale_q16_min1(48, sc)
@@ -5779,33 +5891,42 @@ region text
 
         // Checkbox: [v] Show paste protection warnings
         local accent500: u32 = color.accent_shade(st.accent, color.SHADE_500 as u32)
+        local accent700: u32 = color.accent_shade(st.accent, color.SHADE_700 as u32)
+        local on_accent: u32 = accent_on_fill(st.accent)
         local cb_y: i32 = y + math.scale_q16(dh_pt - 74, sc)
         local cb_sz: i32 = math.scale_q16_min1(16, sc)
-        local cbox: surf.RoundedBoxSpec
-        cbox.x = col_x
-        cbox.y = cb_y
-        cbox.width = cb_sz
-        cbox.height = cb_sz
-        cbox.radius_px = math.scale_q16_min1(3, sc)
-        cbox._pad = 0
+        local cb_rad: i32 = math.scale_q16_min1(3, sc)
+        local cbox: surf.CornerBoxSpec = {
+            x = col_x, y = cb_y, width = cb_sz, height = cb_sz,
+            radius_tl = cb_rad, radius_tr = cb_rad, radius_br = cb_rad, radius_bl = cb_rad,
+            border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            ..0,
+        }
         if st.unsafe_paste_alert ~= 0 then
-            cbox.fill_top = accent500
-            cbox.fill_bottom = accent500
-            cbox.border_color = accent500
+            cbox.fill_top_argb = accent500
+            cbox.fill_bottom_argb = accent700
+            cbox.border_argb = accent700
+            cbox.inner_highlight_argb = 0x28FFFFFF
+        elseif light then
+            cbox.fill_top_argb = 0xFFFAFAFA
+            cbox.fill_bottom_argb = 0xFFEDEDED
+            cbox.border_argb = 0x64000000
+            cbox.inner_highlight_argb = 0xCCFFFFFF
         else
-            cbox.fill_top = scm.well_bg
-            cbox.fill_bottom = scm.well_bg
-            cbox.border_color = scm.pop_border
+            cbox.fill_top_argb = 0xFF454545
+            cbox.fill_bottom_argb = 0xFF3B3B3B
+            cbox.border_argb = 0x8C000000
+            cbox.inner_highlight_argb = 0x12B0B0B0
         end
-        cbox.highlight_color = 0
-        surf.draw_bordered_box(surf_dst, &cbox)
+        surf.draw_bordered_box_ex(surf_dst, &cbox)
         if st.unsafe_paste_alert ~= 0 then
             local chk_sz: i32 = math.scale_q16_min1(11, sc)
             local cib: IconBox
             cib.x = col_x + ((cb_sz - chk_sz) >> 1)
             cib.y = cb_y + ((cb_sz - chk_sz) >> 1)
             cib.size = chk_sz
-            cib.tint = 0xFFFFFFFF
+            cib.tint = on_accent
             if not draw_icon(surf_dst, res, "object-select-symbolic", 22, &cib) then
                 local ls_k: LabelSpec
                 ls_k.face = font.FACE_SANS_BOLD as u32
@@ -5814,7 +5935,7 @@ region text
                 ls_k.y = cb_y
                 ls_k.w = cb_sz
                 ls_k.h = cb_sz
-                ls_k.fg = 0xFFFFFFFF
+                ls_k.fg = on_accent
                 ls_k.align = 1
                 draw_label(surf_dst, res, &ls_k, "v", 1)
             end
@@ -5838,23 +5959,30 @@ region text
         local pa_x: i32 = x + w - math.scale_q16(20, sc) - pa_w
         local dp_x: i32 = pa_x - math.scale_q16(8, sc) - dp_w
 
-        // Safe default button: "Don't Paste"
-        local dp_box: surf.RoundedBoxSpec
-        dp_box.x = dp_x
-        dp_box.y = btn_y
-        dp_box.width = dp_w
-        dp_box.height = btn_h
-        dp_box.radius_px = rad4
-        dp_box._pad = 0
-        if st.paste_dialog_hover == 1 then
-            if light then dp_box.fill_top = 0xFFE5E5E5 else dp_box.fill_top = 0xFF4A4A4A end
+        // Safe default button: "Don't Paste" (Pantheon raised button)
+        local dp_box: surf.CornerBoxSpec = {
+            x = dp_x, y = btn_y, width = dp_w, height = btn_h,
+            radius_tl = rad4, radius_tr = rad4, radius_br = rad4, radius_bl = rad4,
+            border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            ..0,
+        }
+        if light then
+            if st.paste_dialog_hover == 1 then
+                dp_box.fill_top_argb = 0xFFFFFFFF; dp_box.fill_bottom_argb = 0xFFF3F3F3; dp_box.border_argb = 0x80000000
+            else
+                dp_box.fill_top_argb = 0xFFFAFAFA; dp_box.fill_bottom_argb = 0xFFEDEDED; dp_box.border_argb = 0x64000000
+            end
+            dp_box.inner_highlight_argb = 0xCCFFFFFF
         else
-            if light then dp_box.fill_top = 0xFFF2F2F2 else dp_box.fill_top = 0xFF3E3E3E end
+            if st.paste_dialog_hover == 1 then
+                dp_box.fill_top_argb = 0xFF4F4F4F; dp_box.fill_bottom_argb = 0xFF434343; dp_box.border_argb = 0xB8000000
+            else
+                dp_box.fill_top_argb = 0xFF454545; dp_box.fill_bottom_argb = 0xFF3B3B3B; dp_box.border_argb = 0x8C000000
+            end
+            dp_box.inner_highlight_argb = 0x12B0B0B0
         end
-        dp_box.fill_bottom = dp_box.fill_top
-        dp_box.border_color = scm.pop_border
-        dp_box.highlight_color = 0x18FFFFFF
-        surf.draw_bordered_box(surf_dst, &dp_box)
+        surf.draw_bordered_box_ex(surf_dst, &dp_box)
 
         local ls_btn: LabelSpec
         ls_btn.face = font.FACE_SANS_MEDIUM as u32
@@ -5867,24 +5995,25 @@ region text
         ls_btn.align = 1
         draw_label(surf_dst, res, &ls_btn, "Don't Paste", 11)
 
-        // Destructive action button: "Paste Anyway" (Strawberry Red #C6262E / #A10705 hover)
-        local pa_box: surf.RoundedBoxSpec
-        pa_box.x = pa_x
-        pa_box.y = btn_y
-        pa_box.width = pa_w
-        pa_box.height = btn_h
-        pa_box.radius_px = rad4
-        pa_box._pad = 0
+        // Destructive action button: "Paste Anyway" (Strawberry Red #ED5353 -> #C6262E)
+        local pa_box: surf.CornerBoxSpec = {
+            x = pa_x, y = btn_y, width = pa_w, height = btn_h,
+            radius_tl = rad4, radius_tr = rad4, radius_br = rad4, radius_bl = rad4,
+            border_width_px = 1,
+            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
+            inner_highlight_argb = 0x28FFFFFF,
+            ..0,
+        }
         if st.paste_dialog_hover == 2 then
-            pa_box.fill_top = 0xFFA10705
-            pa_box.fill_bottom = 0xFFA10705
+            pa_box.fill_top_argb = 0xFFC6262E
+            pa_box.fill_bottom_argb = 0xFFA10705
+            pa_box.border_argb = 0xFF7A0000
         else
-            pa_box.fill_top = 0xFFC6262E
-            pa_box.fill_bottom = 0xFFC6262E
+            pa_box.fill_top_argb = 0xFFED5353
+            pa_box.fill_bottom_argb = 0xFFC6262E
+            pa_box.border_argb = 0xFFA10705
         end
-        pa_box.border_color = 0xFF8F0B0B
-        pa_box.highlight_color = 0x24FFFFFF
-        surf.draw_bordered_box(surf_dst, &pa_box)
+        surf.draw_bordered_box_ex(surf_dst, &pa_box)
 
         ls_btn.x = pa_x
         ls_btn.w = pa_w
@@ -5932,11 +6061,16 @@ region text
         if st.dirty_header ~= 0 then
             paint_header(st, surf_dst, res, &scm)
             paint_tab_bar(st, surf_dst, res, &scm)
+            local chrome_h: i32 = st.header_h_px + tabbar_h_px(st)
+            if st.search_open ~= 0 then
+                paint_search_bar(st, surf_dst, res, &scm)
+                chrome_h += st.search_h_px
+            end
             st.dirty_header = 0
             out_damage[0].x = 0
             out_damage[0].y = 0
             out_damage[0].width = st.native_w as u32
-            out_damage[0].height = (st.header_h_px + tabbar_h_px(st)) as u32
+            out_damage[0].height = chrome_h as u32
             dmg_cnt = 1
         end
 
