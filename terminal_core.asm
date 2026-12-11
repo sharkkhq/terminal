@@ -30384,7 +30384,7 @@ paint_search_bar:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u8[40], l22: u64, l23: u64, l24: u8[16], l25: u64, l26: u64, l27: u64, l28: u64, l29: u8[32], l30: u64, l31: u8[32], l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u8[24], l38: u64, l39: u8[32], l40: u64, l41: u8[16], l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u8[32], l48: u64, l49: u64, l50: u64, l51: u64, l52: u8[56], l53: u8[16], l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u8[40], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u8[40], l22: u64, l23: u64, l24: u8[16], l25: u64, l26: u64, l27: u64, l28: u64, l29: u8[32], l30: u64, l31: u8[32], l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u8[24], l38: u64, l39: u8[32], l40: u64, l41: u8[16], l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u8[32], l48: u64, l49: u64, l50: u64, l51: u64, l52: u8[56], l53: u8[16], l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u8[40], e0: u64, e1: u64), align 16
             r_s0 := a0
             r_s2 := a1
             r_s3 := a2
@@ -32108,6 +32108,51 @@ paint_search_bar:
             end
             .L492:
             if t0 ~= 0 then
+            t0 := r_s0
+            t0 += 2300
+            t0 = mem32[t0]
+            a0 := t0
+            t0 = 4
+            t0:32 := t0:32
+            a1 := t0
+            invoke color.accent_shade
+            t0 := r0
+            mem64[stack + frame.l57] = t0
+            movi @t0, 280015024
+            mem64[stack + frame.l58] = t0
+            t0 = mem64[stack + frame.l8]
+            if t0 ~= 0 then
+            movi @t0, 419430399
+            mem64[stack + frame.l58] = t0
+            end
+            t0 = mem64[stack + frame.l56]
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l52
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l18]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l52
+            t0 += 36
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l18]
+            a0 := t0
+            t0 = mem64[stack + frame.l19]
+            a1 := t0
+            t0 = 42598
+            a2 := t0
+            invoke color.lerp_linear_rgb
+            t0 := r0
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l52
+            t0 += 40
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l57]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            else
             addr_stack @t0, frame.l52
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -32126,10 +32171,11 @@ paint_search_bar:
             t0 = mem64[stack + frame.l19]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+            end
             addr_stack @t0, frame.l52
             t0 += 52
             mem64[stack + frame.e0] = t0
-            movi @t0, 687865855
+            t0 = mem64[stack + frame.l58]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -32268,7 +32314,7 @@ paint_search_bar:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 = 0
-            mem64[stack + frame.l57] = t0
+            mem64[stack + frame.l59] = t0
             t0 := r_s0
             t0 += 2437
             t0 = mem8[t0]
@@ -32278,7 +32324,7 @@ paint_search_bar:
             a0 := t0
             t0 := r_s3
             a1 := t0
-            addr.near @t0, _hstr_22276
+            addr.near @t0, _hstr_22317
             a2 := t0
             t0 = 30
             a3 := t0
@@ -32286,13 +32332,13 @@ paint_search_bar:
             a4 := t0
             invoke draw_icon
             t0 := r0
-            mem64[stack + frame.l57] = t0
+            mem64[stack + frame.l59] = t0
             else
             t0 := r_s2
             a0 := t0
             t0 := r_s3
             a1 := t0
-            addr.near @t0, _hstr_22287
+            addr.near @t0, _hstr_22328
             a2 := t0
             t0 = 39
             a3 := t0
@@ -32300,9 +32346,9 @@ paint_search_bar:
             a4 := t0
             invoke draw_icon
             t0 := r0
-            mem64[stack + frame.l57] = t0
+            mem64[stack + frame.l59] = t0
             end
-            t0 = mem64[stack + frame.l57]
+            t0 = mem64[stack + frame.l59]
             if t0 == 0 then
                 t0 = 1
             else
@@ -32313,7 +32359,7 @@ paint_search_bar:
             a0 := t0
             t0 := r_s3
             a1 := t0
-            addr.near @t0, _hstr_22300
+            addr.near @t0, _hstr_22341
             a2 := t0
             t0 = 21
             a3 := t0
@@ -32353,7 +32399,7 @@ paint_search_bar:
             a1 := t0
             addr_stack @t0, frame.l47
             a2 := t0
-            addr.near @t0, _hstr_22325
+            addr.near @t0, _hstr_22366
             a3 := t0
             t0 = 1
             a4 := t0
@@ -32366,13 +32412,13 @@ paint_search_bar:
             a1 := t0
             invoke math.scale_q16
             t0 := r0
-            mem64[stack + frame.l58] = t0
+            mem64[stack + frame.l60] = t0
             t0 := r_s0
             t0 += 2438
             t0 = mem8[t0]
             t1 = 33
             if t0 == t1 then
-            addr_stack @t0, frame.l59
+            addr_stack @t0, frame.l61
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -32381,7 +32427,7 @@ paint_search_bar:
             mem64[t1 + 16] = t0
             mem64[t1 + 24] = t0
             mem64[t1 + 32] = t0
-            t0 = mem64[stack + frame.l58]
+            t0 = mem64[stack + frame.l60]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 = mem64[stack + frame.l15]
@@ -32414,13 +32460,13 @@ paint_search_bar:
             mem32[t1] = t0
             t0 := r_s2
             a0 := t0
-            addr_stack @t0, frame.l59
+            addr_stack @t0, frame.l61
             a1 := t0
             invoke surf.draw_rounded_box
             end
             addr_stack @t0, frame.l53
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l58]
+            t0 = mem64[stack + frame.l60]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l42]
             t1 = mem64[stack + frame.l43]
@@ -32445,7 +32491,7 @@ paint_search_bar:
             a0 := t0
             t0 := r_s3
             a1 := t0
-            addr.near @t0, _hstr_22389
+            addr.near @t0, _hstr_22430
             a2 := t0
             t0 = 21
             a3 := t0
@@ -32462,7 +32508,7 @@ paint_search_bar:
             addr_stack @t0, frame.l47
             t0 += 8
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l58]
+            t0 = mem64[stack + frame.l60]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l47
@@ -32485,7 +32531,7 @@ paint_search_bar:
             a1 := t0
             addr_stack @t0, frame.l47
             a2 := t0
-            addr.near @t0, _hstr_22414
+            addr.near @t0, _hstr_22455
             a3 := t0
             t0 = 1
             a4 := t0
@@ -34505,7 +34551,7 @@ paint_zoom_overlay:
             a1 := t0
             t0 = 23
             a2 := t0
-            addr.near @t0, _hstr_24025
+            addr.near @t0, _hstr_24066
             a3 := t0
             t0 = 6
             a4 := t0
@@ -34548,7 +34594,7 @@ paint_zoom_overlay:
             a1 := t0
             t0 = 23
             a2 := t0
-            addr.near @t0, _hstr_24053
+            addr.near @t0, _hstr_24094
             a3 := t0
             t0 = 1
             a4 := t0
@@ -35652,7 +35698,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_24903
+            addr.near @t0, _hstr_24944
             a3 := t0
             t0 = 4
             a4 := t0
@@ -35663,7 +35709,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_24912
+            addr.near @t0, _hstr_24953
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35678,7 +35724,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_24925
+            addr.near @t0, _hstr_24966
             a3 := t0
             t0 = 16
             a4 := t0
@@ -35689,7 +35735,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_24934
+            addr.near @t0, _hstr_24975
             a3 := t0
             t0 = 5
             a4 := t0
@@ -35704,7 +35750,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_24947
+            addr.near @t0, _hstr_24988
             a3 := t0
             t0 = 5
             a4 := t0
@@ -35715,7 +35761,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_24956
+            addr.near @t0, _hstr_24997
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35730,7 +35776,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_24969
+            addr.near @t0, _hstr_25010
             a3 := t0
             t0 = 10
             a4 := t0
@@ -35741,7 +35787,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_24978
+            addr.near @t0, _hstr_25019
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35756,7 +35802,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_24991
+            addr.near @t0, _hstr_25032
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35767,7 +35813,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_25000
+            addr.near @t0, _hstr_25041
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35782,7 +35828,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_25013
+            addr.near @t0, _hstr_25054
             a3 := t0
             t0 = 5
             a4 := t0
@@ -35793,7 +35839,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_25022
+            addr.near @t0, _hstr_25063
             a3 := t0
             t0 = 12
             a4 := t0
@@ -35805,7 +35851,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l26
             a2 := t0
-            addr.near @t0, _hstr_25032
+            addr.near @t0, _hstr_25073
             a3 := t0
             t0 = 7
             a4 := t0
@@ -35816,7 +35862,7 @@ paint_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l27
             a2 := t0
-            addr.near @t0, _hstr_25041
+            addr.near @t0, _hstr_25082
             a3 := t0
             t0 = 12
             a4 := t0
@@ -36404,7 +36450,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_25464
+            addr.near @t0, _hstr_25505
             a3 := t0
             t0 = 13
             a4 := t0
@@ -36415,7 +36461,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l25
             a2 := t0
-            addr.near @t0, _hstr_25473
+            addr.near @t0, _hstr_25514
             a3 := t0
             t0 = 12
             a4 := t0
@@ -36430,7 +36476,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_25486
+            addr.near @t0, _hstr_25527
             a3 := t0
             t0 = 23
             a4 := t0
@@ -36445,7 +36491,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_25499
+            addr.near @t0, _hstr_25540
             a3 := t0
             t0 = 16
             a4 := t0
@@ -36457,7 +36503,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_25509
+            addr.near @t0, _hstr_25550
             a3 := t0
             t0 = 9
             a4 := t0
@@ -36468,7 +36514,7 @@ paint_tab_ctx_menu:
             a1 := t0
             addr_stack @t0, frame.l25
             a2 := t0
-            addr.near @t0, _hstr_25518
+            addr.near @t0, _hstr_25559
             a3 := t0
             t0 = 12
             a4 := t0
@@ -37551,7 +37597,7 @@ paint_theme_menu:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            addr.near @t0, _hstr_26380
+            addr.near @t0, _hstr_26421
             a2 := t0
             t0 = 17
             a3 := t0
@@ -37571,7 +37617,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l32
             a2 := t0
-            addr.near @t0, _hstr_26392
+            addr.near @t0, _hstr_26433
             a3 := t0
             t0 = 1
             a4 := t0
@@ -37601,7 +37647,7 @@ paint_theme_menu:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            addr.near @t0, _hstr_26419
+            addr.near @t0, _hstr_26460
             a2 := t0
             t0 = 16
             a3 := t0
@@ -37621,7 +37667,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l32
             a2 := t0
-            addr.near @t0, _hstr_26431
+            addr.near @t0, _hstr_26472
             a3 := t0
             t0 = 1
             a4 := t0
@@ -37876,7 +37922,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l38
             a2 := t0
-            addr.near @t0, _hstr_26609
+            addr.near @t0, _hstr_26650
             a3 := t0
             t0 = 19
             a4 := t0
@@ -38305,7 +38351,7 @@ paint_theme_menu:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            addr.near @t0, _hstr_26935
+            addr.near @t0, _hstr_26976
             a2 := t0
             t0 = 22
             a3 := t0
@@ -38373,7 +38419,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l55
             a2 := t0
-            addr.near @t0, _hstr_26984
+            addr.near @t0, _hstr_27025
             a3 := t0
             t0 = 1
             a4 := t0
@@ -38476,7 +38522,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l56
             a2 := t0
-            addr.near @t0, _hstr_27061
+            addr.near @t0, _hstr_27102
             a3 := t0
             t0 = 8
             a4 := t0
@@ -38491,7 +38537,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l56
             a2 := t0
-            addr.near @t0, _hstr_27074
+            addr.near @t0, _hstr_27115
             a3 := t0
             t0 = 10
             a4 := t0
@@ -38506,7 +38552,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l56
             a2 := t0
-            addr.near @t0, _hstr_27087
+            addr.near @t0, _hstr_27128
             a3 := t0
             t0 = 4
             a4 := t0
@@ -38518,7 +38564,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l56
             a2 := t0
-            addr.near @t0, _hstr_27097
+            addr.near @t0, _hstr_27138
             a3 := t0
             t0 = 9
             a4 := t0
@@ -38692,7 +38738,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l58
             a2 := t0
-            addr.near @t0, _hstr_27216
+            addr.near @t0, _hstr_27257
             a3 := t0
             t0 = 12
             a4 := t0
@@ -39138,7 +39184,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l68
             a2 := t0
-            addr.near @t0, _hstr_27555
+            addr.near @t0, _hstr_27596
             a3 := t0
             t0 = 5
             a4 := t0
@@ -39153,7 +39199,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l68
             a2 := t0
-            addr.near @t0, _hstr_27568
+            addr.near @t0, _hstr_27609
             a3 := t0
             t0 = 6
             a4 := t0
@@ -39165,7 +39211,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l68
             a2 := t0
-            addr.near @t0, _hstr_27578
+            addr.near @t0, _hstr_27619
             a3 := t0
             t0 = 9
             a4 := t0
@@ -39573,7 +39619,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l75
             a2 := t0
-            addr.near @t0, _hstr_27867
+            addr.near @t0, _hstr_27908
             a3 := t0
             t0 = 18
             a4 := t0
@@ -39584,7 +39630,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l76
             a2 := t0
-            addr.near @t0, _hstr_27876
+            addr.near @t0, _hstr_27917
             a3 := t0
             t0 = 30
             a4 := t0
@@ -39595,7 +39641,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l77
             a2 := t0
-            addr.near @t0, _hstr_27885
+            addr.near @t0, _hstr_27926
             a3 := t0
             t0 = 27
             a4 := t0
@@ -39620,7 +39666,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l75
             a2 := t0
-            addr.near @t0, _hstr_27904
+            addr.near @t0, _hstr_27945
             a3 := t0
             t0 = 18
             a4 := t0
@@ -39631,7 +39677,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l76
             a2 := t0
-            addr.near @t0, _hstr_27913
+            addr.near @t0, _hstr_27954
             a3 := t0
             t0 = 30
             a4 := t0
@@ -39642,7 +39688,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l77
             a2 := t0
-            addr.near @t0, _hstr_27922
+            addr.near @t0, _hstr_27963
             a3 := t0
             t0 = 35
             a4 := t0
@@ -39664,7 +39710,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l75
             a2 := t0
-            addr.near @t0, _hstr_27938
+            addr.near @t0, _hstr_27979
             a3 := t0
             t0 = 17
             a4 := t0
@@ -39675,7 +39721,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l76
             a2 := t0
-            addr.near @t0, _hstr_27947
+            addr.near @t0, _hstr_27988
             a3 := t0
             t0 = 30
             a4 := t0
@@ -39686,7 +39732,7 @@ paint_theme_menu:
             a1 := t0
             addr_stack @t0, frame.l77
             a2 := t0
-            addr.near @t0, _hstr_27956
+            addr.near @t0, _hstr_27997
             a3 := t0
             t0 = 12
             a4 := t0
@@ -39786,7 +39832,7 @@ paint_unsafe_paste_dialog:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u8[16], l16: u64, l17: u8[16], l18: u8[40], l19: u8[32], l20: u64, l21: u64, l22: u64, l23: u8[32], l24: u8[32], l25: u64, l26: u64, l27: u64, l28: u8[40], l29: u64, l30: u64, l31: u8[32], l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u8[56], l43: u64, l44: u8[16], l45: u8[32], l46: u8[32], l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u8[56], l54: u8[32], l55: u8[56], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u8[16], l16: u64, l17: u8[16], l18: u8[40], l19: u8[32], l20: u64, l21: u64, l22: u64, l23: u8[32], l24: u8[32], l25: u64, l26: u64, l27: u64, l28: u8[40], l29: u64, l30: u64, l31: u8[32], l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u8[56], l43: u64, l44: u8[16], l45: u8[32], l46: u8[32], l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u8[56], l54: u8[32], l55: u64, l56: u8[56], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
             r_s1 := a0
             r_s4 := a1
             mem64[stack + frame.l2] = a2
@@ -39967,7 +40013,7 @@ paint_unsafe_paste_dialog:
             a0 := t0
             t0 = mem64[stack + frame.l2]
             a1 := t0
-            addr.near @t0, _hstr_28177
+            addr.near @t0, _hstr_28218
             a2 := t0
             t0 = 14
             a3 := t0
@@ -40112,7 +40158,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l19
             a2 := t0
-            addr.near @t0, _hstr_28288
+            addr.near @t0, _hstr_28329
             a3 := t0
             t0 = 1
             a4 := t0
@@ -40231,7 +40277,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l23
             a2 := t0
-            addr.near @t0, _hstr_28380
+            addr.near @t0, _hstr_28421
             a3 := t0
             t0 = 48
             a4 := t0
@@ -40267,7 +40313,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l23
             a2 := t0
-            addr.near @t0, _hstr_28408
+            addr.near @t0, _hstr_28449
             a3 := t0
             t0 = 37
             a4 := t0
@@ -40303,7 +40349,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l23
             a2 := t0
-            addr.near @t0, _hstr_28436
+            addr.near @t0, _hstr_28477
             a3 := t0
             t0 = 43
             a4 := t0
@@ -40398,7 +40444,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_28508
+            addr.near @t0, _hstr_28549
             a3 := t0
             t0 = 56
             a4 := t0
@@ -40426,7 +40472,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l24
             a2 := t0
-            addr.near @t0, _hstr_28528
+            addr.near @t0, _hstr_28569
             a3 := t0
             t0 = 53
             a4 := t0
@@ -41261,7 +41307,7 @@ paint_unsafe_paste_dialog:
             a0 := t0
             t0 = mem64[stack + frame.l2]
             a1 := t0
-            addr.near @t0, _hstr_29073
+            addr.near @t0, _hstr_29114
             a2 := t0
             t0 = 22
             a3 := t0
@@ -41335,7 +41381,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l45
             a2 := t0
-            addr.near @t0, _hstr_29128
+            addr.near @t0, _hstr_29169
             a3 := t0
             t0 = 1
             a4 := t0
@@ -41432,7 +41478,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l46
             a2 := t0
-            addr.near @t0, _hstr_29199
+            addr.near @t0, _hstr_29240
             a3 := t0
             t0 = 30
             a4 := t0
@@ -41734,12 +41780,19 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l54
             a2 := t0
-            addr.near @t0, _hstr_29421
+            addr.near @t0, _hstr_29462
             a3 := t0
             t0 = 11
             a4 := t0
             invoke draw_label
-            addr_stack @t0, frame.l55
+            movi @t0, 280015024
+            mem64[stack + frame.l55] = t0
+            t0 = mem64[stack + frame.l5]
+            if t0 ~= 0 then
+            movi @t0, 419430399
+            mem64[stack + frame.l55] = t0
+            end
+            addr_stack @t0, frame.l56
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -41796,7 +41849,7 @@ paint_unsafe_paste_dialog:
             t1 = mem64[stack + frame.e0]
             t1 += 48
             mem32[t1] = t0
-            movi @t0, 687865855
+            t0 = mem64[stack + frame.l55]
             t1 = mem64[stack + frame.e0]
             t1 += 52
             mem32[t1] = t0
@@ -41805,38 +41858,38 @@ paint_unsafe_paste_dialog:
             t0 = smem32[t0]
             t1 = 2
             if t0 == t1 then
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291175982
+            movi @t0, 4291702583
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4288743173
+            movi @t0, 4289663765
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
             t0 += 40
             mem64[stack + frame.e0] = t0
             movi @t0, 4286185472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             else
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
             t0 += 32
-            mem64[stack + frame.e0] = t0
-            movi @t0, 4293743443
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            addr_stack @t0, frame.l55
-            t0 += 36
             mem64[stack + frame.e0] = t0
             movi @t0, 4291175982
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
+            t0 += 36
+            mem64[stack + frame.e0] = t0
+            movi @t0, 4288743173
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l56
             t0 += 40
             mem64[stack + frame.e0] = t0
             movi @t0, 4288743173
@@ -41845,7 +41898,7 @@ paint_unsafe_paste_dialog:
             end
             t0 := r_s4
             a0 := t0
-            addr_stack @t0, frame.l55
+            addr_stack @t0, frame.l56
             a1 := t0
             invoke surf.draw_bordered_box_ex
             addr_stack @t0, frame.l54
@@ -41872,7 +41925,7 @@ paint_unsafe_paste_dialog:
             a1 := t0
             addr_stack @t0, frame.l54
             a2 := t0
-            addr.near @t0, _hstr_29514
+            addr.near @t0, _hstr_29564
             a3 := t0
             t0 = 12
             a4 := t0
@@ -42867,133 +42920,133 @@ _hstr_22065:
     byte "pan-up-symbolic", 0
 _hstr_22085:
     byte "^", 0
-_hstr_22276:
+_hstr_22317:
     byte "media-playlist-repeat-symbolic", 0
-_hstr_22287:
+_hstr_22328:
     byte "media-playlist-repeat-disabled-symbolic", 0
-_hstr_22300:
+_hstr_22341:
     byte "view-refresh-symbolic", 0
-_hstr_22325:
+_hstr_22366:
     byte "C", 0
-_hstr_22389:
+_hstr_22430:
     byte "window-close-symbolic", 0
-_hstr_22414:
+_hstr_22455:
     byte "x", 0
-_hstr_24025:
+_hstr_24066:
     byte "Zoom: ", 0
-_hstr_24053:
+_hstr_24094:
     byte "%", 0
-_hstr_24903:
+_hstr_24944:
     byte "Copy", 0
-_hstr_24912:
+_hstr_24953:
     byte "Ctrl+Shift+C", 0
-_hstr_24925:
+_hstr_24966:
     byte "Copy Last Output", 0
-_hstr_24934:
+_hstr_24975:
     byte "Alt+C", 0
-_hstr_24947:
+_hstr_24988:
     byte "Paste", 0
-_hstr_24956:
+_hstr_24997:
     byte "Ctrl+Shift+V", 0
-_hstr_24969:
+_hstr_25010:
     byte "Select All", 0
-_hstr_24978:
+_hstr_25019:
     byte "Ctrl+Shift+A", 0
-_hstr_24991:
-    byte "Clear Screen", 0
-_hstr_25000:
-    byte "Ctrl+Shift+L", 0
-_hstr_25013:
-    byte "Reset", 0
-_hstr_25022:
-    byte "Ctrl+Shift+K", 0
 _hstr_25032:
-    byte "New Tab", 0
+    byte "Clear Screen", 0
 _hstr_25041:
+    byte "Ctrl+Shift+L", 0
+_hstr_25054:
+    byte "Reset", 0
+_hstr_25063:
+    byte "Ctrl+Shift+K", 0
+_hstr_25073:
+    byte "New Tab", 0
+_hstr_25082:
     byte "Ctrl+Shift+T", 0
-_hstr_25464:
+_hstr_25505:
     byte "Duplicate Tab", 0
-_hstr_25473:
+_hstr_25514:
     byte "Ctrl+Shift+D", 0
-_hstr_25486:
+_hstr_25527:
     byte "Close Tabs to the Right", 0
-_hstr_25499:
+_hstr_25540:
     byte "Close Other Tabs", 0
-_hstr_25509:
+_hstr_25550:
     byte "Close Tab", 0
-_hstr_25518:
+_hstr_25559:
     byte "Ctrl+Shift+W", 0
-_hstr_26380:
+_hstr_26421:
     byte "zoom-out-symbolic", 0
-_hstr_26392:
+_hstr_26433:
     byte "-", 0
-_hstr_26419:
+_hstr_26460:
     byte "zoom-in-symbolic", 0
-_hstr_26431:
+_hstr_26472:
     byte "+", 0
-_hstr_26609:
+_hstr_26650:
     byte "Follow System Style", 0
-_hstr_26935:
+_hstr_26976:
     byte "object-select-symbolic", 0
-_hstr_26984:
+_hstr_27025:
     byte "*", 0
-_hstr_27061:
+_hstr_27102:
     byte "Contrast", 0
-_hstr_27074:
+_hstr_27115:
     byte "Sol. Light", 0
-_hstr_27087:
+_hstr_27128:
     byte "Dark", 0
-_hstr_27097:
+_hstr_27138:
     byte "Sol. Dark", 0
-_hstr_27216:
+_hstr_27257:
     byte "Cursor Shape", 0
-_hstr_27555:
+_hstr_27596:
     byte "Block", 0
-_hstr_27568:
+_hstr_27609:
     byte "I-Beam", 0
-_hstr_27578:
+_hstr_27619:
     byte "Underline", 0
-_hstr_27867:
+_hstr_27908:
     byte "Natural Copy/Paste", 0
-_hstr_27876:
+_hstr_27917:
     byte "Shortcuts don't require Shift;", 0
-_hstr_27885:
+_hstr_27926:
     byte "may interfere with CLI apps", 0
-_hstr_27904:
+_hstr_27945:
     byte "Unsafe Paste Alert", 0
-_hstr_27913:
+_hstr_27954:
     byte "Warn when pasted text contains", 0
-_hstr_27922:
+_hstr_27963:
     byte "multiple or administrative commands", 0
-_hstr_27938:
+_hstr_27979:
     byte "Auto-hide Tab Bar", 0
-_hstr_27947:
+_hstr_27988:
     byte "Hide the tab bar when there is", 0
-_hstr_27956:
+_hstr_27997:
     byte "only one tab", 0
-_hstr_28177:
+_hstr_28218:
     byte "dialog-warning", 0
-_hstr_28288:
+_hstr_28329:
     byte "!", 0
-_hstr_28380:
+_hstr_28421:
     byte "This command is asking for Administrative access", 0
-_hstr_28408:
+_hstr_28449:
     byte "This paste contains multiple commands", 0
-_hstr_28436:
+_hstr_28477:
     byte "This paste skips warnings and confirmations", 0
-_hstr_28508:
+_hstr_28549:
     byte "Copying commands into Terminal can be dangerous. Be sure", 0
-_hstr_28528:
+_hstr_28569:
     byte "you understand what each part does before continuing.", 0
-_hstr_29073:
+_hstr_29114:
     byte "object-select-symbolic", 0
-_hstr_29128:
+_hstr_29169:
     byte "v", 0
-_hstr_29199:
+_hstr_29240:
     byte "Show paste protection warnings", 0
-_hstr_29421:
+_hstr_29462:
     byte "Don't Paste", 0
-_hstr_29514:
+_hstr_29564:
     byte "Paste Anyway", 0
 end
 // @hydro-provenance v1
@@ -43005,7 +43058,7 @@ end
 // @hydro-input kind=asm path=std/gfx/png.asm ver=1.0.0 blake3=e21aad2c9e83f52abbf27d76e7474063e199f5b384b02ca72f1fdcf0b48ba3cb
 // @hydro-input kind=asm path=std/tui/vt.asm ver=1.0.0 blake3=2ea8ad85c0b1813793f75217a250b166edffc032661bb673962410231bc68adb
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=7997bb93377c845ab8ef01da195d9f248ab08ba98ba945005f8b11f431f5fc8e
-// @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=a6ce17fbb40eb228c26ae226963c6f2a6b1ccc920a2563d4fb9f663afa583ca8
+// @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=37145b1a495fcfaac841c44c49e17404d308a9247d1249532a09cca5dbeb8629
 // @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=122518e4eca07126110827a56bf77cff057404899466556edfd6ed2a163b051a
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=c2f1b13e760d3e2e4da7011e10f96f4c26f9a144488078799c04add39313cfa5
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=3d17a8c3391bf313a962215ae967adb74ecc50d7c674c94317174b2cf06f11d9

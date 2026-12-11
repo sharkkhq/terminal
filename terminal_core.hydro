@@ -4670,10 +4670,19 @@ region text
         bspec.radius_bl = rad4
         bspec.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32)
         if st.search_cyclic ~= 0 and st.search_len > 0 then
-            bspec.fill_top_argb = accent500
-            bspec.fill_bottom_argb = accent700
-            bspec.border_argb = accent700
-            bspec.inner_highlight_argb = 0x28FFFFFF
+            local accent900: u32 = color.accent_shade(st.accent, color.SHADE_900 as u32)
+            local fill_hi: u32 = 0x10B0B0B0
+            if light then fill_hi = 0x18FFFFFF end
+            if cyc_hov then
+                bspec.fill_top_argb = accent500
+                bspec.fill_bottom_argb = color.lerp_linear_rgb(accent500, accent700, 42598)
+                bspec.border_argb = accent900
+            else
+                bspec.fill_top_argb = accent500
+                bspec.fill_bottom_argb = accent700
+                bspec.border_argb = accent700
+            end
+            bspec.inner_highlight_argb = fill_hi
             sb_ib.tint = accent_on_fill(st.accent)
         else
             if light then
@@ -5995,22 +6004,24 @@ region text
         ls_btn.align = 1
         draw_label(surf_dst, res, &ls_btn, "Don't Paste", 11)
 
-        // Destructive action button: "Paste Anyway" (Strawberry Red #ED5353 -> #C6262E)
+        // Destructive action button: "Paste Anyway" (canonical Strawberry R500 -> R700)
+        local pa_hi: u32 = 0x10B0B0B0
+        if light then pa_hi = 0x18FFFFFF end
         local pa_box: surf.CornerBoxSpec = {
             x = pa_x, y = btn_y, width = pa_w, height = btn_h,
             radius_tl = rad4, radius_tr = rad4, radius_br = rad4, radius_bl = rad4,
             border_width_px = 1,
             border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32),
-            inner_highlight_argb = 0x28FFFFFF,
+            inner_highlight_argb = pa_hi,
             ..0,
         }
         if st.paste_dialog_hover == 2 then
-            pa_box.fill_top_argb = 0xFFC6262E
-            pa_box.fill_bottom_argb = 0xFFA10705
+            pa_box.fill_top_argb = 0xFFCE2F37
+            pa_box.fill_bottom_argb = 0xFFAF1315
             pa_box.border_argb = 0xFF7A0000
         else
-            pa_box.fill_top_argb = 0xFFED5353
-            pa_box.fill_bottom_argb = 0xFFC6262E
+            pa_box.fill_top_argb = 0xFFC6262E
+            pa_box.fill_bottom_argb = 0xFFA10705
             pa_box.border_argb = 0xFFA10705
         end
         surf.draw_bordered_box_ex(surf_dst, &pa_box)
