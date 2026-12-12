@@ -786,13 +786,31 @@ region text, exec, align=16
                     goto .finish
                 end
                 if r1 ~= err.OK then
-                    // Peer closed or stream error -> stay open in offline state
+                    // Peer closed or stream error -> unbind from Port (0% idle CPU) & stay open in offline state
                     addr @t0, rstate
                     t1 = 0
                     mem32[t0 + RuntimeState.has_shell] = t1:32
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    a0 = sc.SYS_PORT_BIND
+                    movi @a2, HANDLE_SHELL_IO
+                    a3 = 0
+                    a4 = KEY_SHELL
+                    a5 = ipc.PORT_BIND_UNBIND
+                    invoke usys.u_syscall5
                     goto .finish
                 end
                 if r0 == 0 then
+                    // Clean EOF on ByteStream -> unbind from Port so PORT_WAIT never spins 100% CPU
+                    addr @t0, rstate
+                    t1 = 0
+                    mem32[t0 + RuntimeState.has_shell] = t1:32
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    a0 = sc.SYS_PORT_BIND
+                    movi @a2, HANDLE_SHELL_IO
+                    a3 = 0
+                    a4 = KEY_SHELL
+                    a5 = ipc.PORT_BIND_UNBIND
+                    invoke usys.u_syscall5
                     goto .finish
                 end
                 a2 := r0
