@@ -50,7 +50,7 @@ FONT_CACHE_BYTES    = 262144                // >= font.MIN_CACHE_BYTES (192,512 
 VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
 
 struct RuntimeState, layout=c
-    pool:             rt.SurfacePool        // +0x000 (368 B: backing VmObj, old pool, native_w/h, cursor, frame pacing, prev_dirty_rects)
+    pool:             rt.SurfacePool        // +0x000 (376 B: backing VmObj, old pool, native_w/h, cursor, frame pacing, prev_dirty_rects, pending_serial)
     port_h:           u64                   // +0x170
     fonts_va:         u64                   // +0x178 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
     fonts_map_len:    u64                   // +0x180 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
@@ -67,7 +67,7 @@ struct RuntimeState, layout=c
     custom_font_va:   u64                   // +0x1F8
     custom_font_mlen: u64                   // +0x200
 end
-assert RuntimeState.SIZE == 0x208
+assert RuntimeState.SIZE == 0x210
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
@@ -405,6 +405,13 @@ region text, exec, align=16
                     a5:32 := dmg_cnt:32
                 end
                 invoke rt.pool_present
+                if r0 ~= err.OK then
+                    addr @t0, term_state
+                    movi @t1, core.State.dirty_full
+                    t0 += t1
+                    a0 = 1
+                    mem32[t0] = a0:32
+                end
             .done:
             end
             ret
@@ -959,7 +966,8 @@ region text, exec, align=16
 
                 elseif kind == proto.EVENT_FRAME_SHOWN then
                     addr @a0, rstate
-                    invoke rt.pool_on_frame_shown
+                    a1:32 = mem32[bufp + proto.Header.serial]
+                    invoke rt.pool_on_frame_shown_serial
 
                 elseif kind == proto.EVENT_BUFFER_RELEASED then
                     addr @a0, rstate
