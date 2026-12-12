@@ -22,6 +22,7 @@ import "std/tui/vt.asm" as vt
 import "user/lib/system_calls.asm" as usys
 import "user/lib/gfx/math.asm" as math
 import "user/lib/gfx/color.asm" as color
+import "user/lib/gfx/motion.asm" as motion
 import "user/lib/gfx/surface.asm" as surface
 import "user/lib/gfx/blur_shadow.asm" as effects
 import "user/lib/gfx/font.asm" as font
@@ -42,28 +43,33 @@ KEY_WINDOW          = 1
 KEY_SHELL           = 2
 KEY_ZOOM_TIMER      = 3
 KEY_ALT_BADGE_TIMER = 4
+KEY_ANIM_TIMER      = 5
+ANIM_FRAME_NS       = 16000000
 NS_PER_MS           = 1000000
 FONT_CACHE_BYTES    = 262144                // >= font.MIN_CACHE_BYTES (192,512 B)
 VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
 
 struct RuntimeState, layout=c
-    pool:          rt.SurfacePool           // +0x00 (88 B: backing VmObj, old pool, native_w/h, cursor)
-    port_h:        u64                      // +0x58
-    fonts_va:      u64                      // +0x60 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    fonts_map_len: u64                      // +0x68 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    icons_va:      u64                      // +0x70
-    icons_map_len: u64                      // +0x78
-    zoom_timer_id: u64                      // +0x80
-    alt_timer_id:  u64                      // +0x88
-    config_serial:    u32                   // +0x90
-    has_fonts:        u32                   // +0x94
-    has_shell:        u32                   // +0x98
-    should_exit:      u32                   // +0x9C
-    custom_font_vmo:  u64                   // +0xA0
-    custom_font_va:   u64                   // +0xA8
-    custom_font_mlen: u64                   // +0xB0
+    pool:          rt.SurfacePool           // +0x00 (104 B: backing VmObj, old pool, native_w/h, cursor, frame pacing)
+    port_h:        u64                      // +0x68
+    fonts_va:      u64                      // +0x70 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
+    fonts_map_len: u64                      // +0x78 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
+    icons_va:      u64                      // +0x80
+    icons_map_len: u64                      // +0x88
+    zoom_timer_id: u64                      // +0x90
+    alt_timer_id:  u64                      // +0x98
+    config_serial:    u32                   // +0xA0
+    has_fonts:        u32                   // +0xA4
+    has_shell:        u32                   // +0xA8
+    should_exit:      u32                   // +0xAC
+    custom_font_vmo:  u64                   // +0xB0
+    custom_font_va:   u64                   // +0xB8
+    custom_font_mlen: u64                   // +0xC0
+    anim_timer_id:    u64                   // +0xC8
+    anim_timer_armed: u32                   // +0xD0
+    _pad_anim:        u32                   // +0xD4
 end
-assert RuntimeState.SIZE == 0xB8
+assert RuntimeState.SIZE == 0xD8
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
@@ -172,6 +178,14 @@ contract arm_timer
     stack_net 0
 end
 
+contract ensure_anim_timer
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 256
+    stack_net 0
+end
+
 contract commit_staged_paste
     inputs    none
     outputs   none
@@ -272,13 +286,14 @@ region text, exec, align=16
             ret
         end
 
-    // flush_frame() — repaints dirty terminal rows/chrome and submits inline DamageRects via window.present_damage
+    // flush_frame() — repaints dirty terminal rows/chrome into the inactive back slot (zero front-buffer writes)
+    // and submits inline DamageRects via window.present_damage under 1-frame-in-flight pacing.
     align 4
     flush_frame:
         do
-            let slot_i @ abi.s0, dmg_cnt @ abi.s1
+            let slot_i @ abi.s0, dmg_cnt @ abi.s1, now_ns @ abi.s2
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 
             addr @t0, rstate
             t1 = mem64[t0 + RuntimeState.pool + rt.SurfacePool.vmo_va]
@@ -286,7 +301,7 @@ region text, exec, align=16
                 ret
             end
 
-            frame save abi.lr, abi.s0, abi.s1, locals(surf: u8[blit.BlitSurface.SIZE]), align 16
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(surf: u8[blit.BlitSurface.SIZE]), align 16
                 // Sync dynamic OSC title if changed
                 addr @t0, term_state
                 t1:32 = mem32[t0 + core.State.title_changed]
@@ -300,21 +315,52 @@ region text, exec, align=16
                     invoke window.set_title
                 end
 
-                // Flip double-buffer slot on full redraw; update current slot in-place for incremental row damage
+                // Check if anything is dirty (or a newly swapped pool requires initial full paint)
+                addr @t0, rstate
+                t1:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.fresh_pool]
+                if t1:32 ~= 0 then
+                    addr @t0, term_state
+                    movi @t1, core.State.dirty_full
+                    t0 += t1
+                    a0 = 1
+                    mem32[t0] = a0:32
+                else
+                    addr @a0, term_state
+                    invoke core.has_dirty
+                    if r0 == 0 then
+                        goto .done
+                    end
+                end
+
+                // 1-frame-in-flight pacing: defer WITHOUT clearing dirty flags until EVENT_FRAME_SHOWN
+                invoke usys.u_clock_monotonic
+                now_ns := r0
+                addr @a0, rstate
+                a1 := now_ns
+                invoke rt.pool_can_present
+                if r0 == 0 then
+                    goto .done
+                end
+
+                // Acquire inactive back slot: full repaint skips memcpy; incremental repaint syncs front -> back
                 addr @a0, term_state
                 invoke core.needs_full_repaint
                 addr @t0, rstate
-                slot_i:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.cur_slot]
-                if r0 ~= 0 then
-                    slot_i ^= 1
-                    mem32[t0 + RuntimeState.pool + rt.SurfacePool.cur_slot] = slot_i:32
+                t1:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.fresh_pool]
+                t1 |= r0
+                addr @a0, rstate
+                if t1 ~= 0 then
+                    invoke rt.pool_acquire_back_slot
+                else
+                    invoke rt.pool_sync_back_slot
                 end
+                if r1 == 0 then
+                    goto .done
+                end
+                slot_i := r0
 
-                a1 = mem64[t0 + RuntimeState.pool + rt.SurfacePool.vmo_va]
-                if slot_i ~= 0 then
-                    t1 = mem64[t0 + RuntimeState.pool + rt.SurfacePool.slot_stride]
-                    a1 += t1
-                end
+                addr @t0, rstate
+                a1 := r1
                 a2:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.native_w]
                 a3:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.native_h]
                 a4 := a2
@@ -349,9 +395,10 @@ region text, exec, align=16
                 end
                 invoke window.present_damage
 
-                // Release deferred old pool now that Porygon promoted the new pool
                 addr @a0, rstate
-                invoke rt.retire_old_pool
+                a1 := slot_i
+                a2 := now_ns
+                invoke rt.pool_mark_presented
             .done:
             end
             ret
@@ -450,7 +497,6 @@ region text, exec, align=16
                     end
                     sent += 1
                 end
-                invoke flush_frame
             .done:
             end
             ret
@@ -547,6 +593,47 @@ region text, exec, align=16
             ret
         end
 
+    // ensure_anim_timer() — arms one-shot 16 ms KEY_ANIM_TIMER ONLY while core.is_animating != 0 (0% idle CPU)
+    align 4
+    ensure_anim_timer:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, align 16
+                addr @t0, rstate
+                t1:32 = mem32[t0 + RuntimeState.anim_timer_armed]
+                if t1:32 ~= 0 then
+                    goto .done
+                end
+                addr @a0, term_state
+                invoke core.is_animating
+                if r0 == 0 then
+                    goto .done
+                end
+
+                invoke usys.u_clock_monotonic
+                movi @t0, ANIM_FRAME_NS
+                r0 += t0
+                a2 := r0
+                addr @t0, rstate
+                a1 = mem64[t0 + RuntimeState.port_h]
+                a0 = sc.SYS_PORT_TIMER
+                a3 = KEY_ANIM_TIMER
+                a4 = 0
+                a5 = 0
+                invoke usys.u_syscall5
+                if r1 == err.OK then
+                    addr @t0, rstate
+                    mem64[t0 + RuntimeState.anim_timer_id] = r0
+                    t1 = 1
+                    mem32[t0 + RuntimeState.anim_timer_armed] = t1:32
+                end
+            .done:
+            end
+            ret
+        end
+
     // commit_staged_paste() — drains sanitized staged paste bytes and writes to shell (honoring bracketed paste)
     align 4
     commit_staged_paste:
@@ -579,7 +666,6 @@ region text, exec, align=16
                         invoke write_shell_bytes
                     end
                 end
-                invoke flush_frame
             end
             ret
         end
@@ -616,8 +702,6 @@ region text, exec, align=16
                     a1 := pser
                     a2 := aux_v
                     invoke window.begin_resize
-                elseif act:32 == core.ACTION_REPAINT then
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_CLIPBOARD_COPY then
                     addr @a0, term_state
                     addr @a1, clip_buf
@@ -629,7 +713,6 @@ region text, exec, align=16
                         addr @a1, clip_buf
                         invoke window.clipboard_set
                     end
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_CLIPBOARD_PASTE then
                     movi @a0, proto.HANDLE_WINDOW
                     invoke window.clipboard_get
@@ -638,7 +721,6 @@ region text, exec, align=16
                     addr @t0, render_res
                     a1 = mem64[t0 + core.RenderResources.fonts]
                     invoke core.recalc_metrics
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_SEND_KEY then
                     if aux_v ~= 0 then
                         addr @a0, key_tx_buf
@@ -651,11 +733,9 @@ region text, exec, align=16
                     a1 := aux_v
                     a1 &= 0xFFFF
                     invoke arm_timer
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_CANCEL_TIMER then
                     a0 := aux_v
                     invoke cancel_timer
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_COMMIT_PASTE then
                     invoke commit_staged_paste
                 elseif act:32 == core.ACTION_COPY_LAST_OUTPUT then
@@ -669,7 +749,6 @@ region text, exec, align=16
                         addr @a1, clip_buf
                         invoke window.clipboard_set
                     end
-                    invoke flush_frame
                 elseif act:32 == core.ACTION_RECONFIG_ZOOM then
                     addr @a0, term_state
                     addr @t0, render_res
@@ -678,22 +757,19 @@ region text, exec, align=16
                     a0 = KEY_ZOOM_TIMER
                     a1 = 1500
                     invoke arm_timer
-                    invoke flush_frame
                 end
             end
             ret
         end
 
-    // drain_shell_stream() — reads all available bytes from HANDLE_SHELL_IO and repaints dirty rows
+    // drain_shell_stream() — reads all available bytes from HANDLE_SHELL_IO (end-of-batch flush_frame repaints once)
     align 4
     drain_shell_stream:
         do
-            let got_any @ abi.s0
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 
-            frame save abi.lr, abi.s0, align 16
-                got_any = 0
+            frame save abi.lr, align 16
             .read_more:
                 a0 = sc.SYS_STREAM_READ
                 movi @a1, HANDLE_SHELL_IO
@@ -716,7 +792,6 @@ region text, exec, align=16
                 if r0 == 0 then
                     goto .finish
                 end
-                got_any = 1
                 a2 := r0
                 addr @a0, term_state
                 addr @a1, shell_rx_buf
@@ -735,9 +810,6 @@ region text, exec, align=16
                 goto .read_more
 
             .finish:
-                if got_any ~= 0 then
-                    invoke flush_frame
-                end
             end
             ret
         end
@@ -771,6 +843,8 @@ region text, exec, align=16
                     a1:32 = mem32[bufp + proto.Header.serial]
                     invoke window.ack_configure
 
+                    invoke usys.u_clock_monotonic
+                    a3 := r0
                     addr @a0, term_state
                     a1 := bufp
                     addr @t0, render_res
@@ -784,9 +858,10 @@ region text, exec, align=16
                     a4 = 64
                     a5 = 64
                     invoke rt.ensure_pool_size
-                    if r0 ~= 0 then
-                        invoke flush_frame
-                    end
+
+                elseif kind == proto.EVENT_FRAME_SHOWN then
+                    addr @a0, rstate
+                    invoke rt.pool_on_frame_shown
 
                 elseif kind == proto.EVENT_BUFFER_RELEASED then
                     addr @a0, rstate
@@ -801,7 +876,6 @@ region text, exec, align=16
                         a0 = KEY_ALT_BADGE_TIMER
                         invoke cancel_timer
                     end
-                    invoke flush_frame
 
                 elseif kind == proto.EVENT_POINTER then
                     if blen <u proto.PointerEvent.SIZE then
@@ -813,7 +887,6 @@ region text, exec, align=16
                     a1 := bufp
                     addr_stack @a3, frame.pout
                     invoke core.on_pointer
-                    invoke sync_cursor
 
                     addr_stack @t0, frame.pout
                     a0:32 = mem32[t0 + core.PointerOutcome.action]
@@ -853,8 +926,6 @@ region text, exec, align=16
                             invoke core.stage_paste
                             if r0:32 == core.ACTION_COMMIT_PASTE then
                                 invoke commit_staged_paste
-                            elseif r0:32 == core.ACTION_REPAINT then
-                                invoke flush_frame
                             end
                         end
                     end
@@ -910,7 +981,6 @@ region text, exec, align=16
                                 addr @a0, term_state
                                 addr @a1, font_svc
                                 invoke core.recalc_metrics
-                                invoke flush_frame
                             else
                                 a0 := rxh
                                 a1 = mem64[stack + frame.new_va]
@@ -1072,6 +1142,9 @@ region text, exec, align=16
                 goto .exit_now
             end
 
+            invoke ensure_anim_timer
+
+            addr @t0, rstate
             a0 = sc.SYS_PORT_WAIT
             a1 = mem64[t0 + RuntimeState.port_h]
             addr @a2, port_evs
@@ -1083,7 +1156,7 @@ region text, exec, align=16
                 goto .wait_loop
             end
 
-            // Dispatch any fired one-shot timers (Zoom overlay 1500ms / Alt badges 500ms)
+            // Dispatch any fired one-shot timers (Zoom overlay 1500ms / Alt badges 500ms / 16ms Anim tick)
             ev_cnt := r0
             ev_idx = 0
             while ev_idx <u ev_cnt do
@@ -1101,9 +1174,6 @@ region text, exec, align=16
                     addr @a0, term_state
                     a1 = KEY_ZOOM_TIMER
                     invoke core.on_timer
-                    if r0 ~= 0 then
-                        invoke flush_frame
-                    end
                 elseif ev_key == KEY_ALT_BADGE_TIMER then
                     addr @t0, rstate
                     t1 = 0
@@ -1113,9 +1183,15 @@ region text, exec, align=16
                     addr @a0, term_state
                     a1 = KEY_ALT_BADGE_TIMER
                     invoke core.on_timer
-                    if r0 ~= 0 then
-                        invoke flush_frame
-                    end
+                elseif ev_key == KEY_ANIM_TIMER then
+                    addr @t0, rstate
+                    t1 = 0
+                    mem64[t0 + RuntimeState.anim_timer_id] = t1
+                    mem32[t0 + RuntimeState.anim_timer_armed] = t1:32
+                    invoke usys.u_clock_monotonic
+                    a1 := r0
+                    addr @a0, term_state
+                    invoke core.on_anim_tick
                 end
                 ev_idx += 1
             end
@@ -1152,6 +1228,9 @@ region text, exec, align=16
             if t1:32 ~= 0 then
                 invoke drain_shell_stream
             end
+            // Coalesce cursor & frame presentation to ONCE per wake batch
+            invoke sync_cursor
+            invoke flush_frame
             goto .wait_loop
 
         .exit_now:
@@ -1198,6 +1277,7 @@ region text, exec, align=16
     emit vt.text
     emit math.text
     emit color.text
+    emit motion.text
     emit surface.text
     emit effects.text
     emit font.text
