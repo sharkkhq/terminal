@@ -50,26 +50,24 @@ FONT_CACHE_BYTES    = 262144                // >= font.MIN_CACHE_BYTES (192,512 
 VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
 
 struct RuntimeState, layout=c
-    pool:          rt.SurfacePool           // +0x00 (104 B: backing VmObj, old pool, native_w/h, cursor, frame pacing)
-    port_h:        u64                      // +0x68
-    fonts_va:      u64                      // +0x70 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    fonts_map_len: u64                      // +0x78 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    icons_va:      u64                      // +0x80
-    icons_map_len: u64                      // +0x88
-    zoom_timer_id: u64                      // +0x90
-    alt_timer_id:  u64                      // +0x98
-    config_serial:    u32                   // +0xA0
-    has_fonts:        u32                   // +0xA4
-    has_shell:        u32                   // +0xA8
-    should_exit:      u32                   // +0xAC
-    custom_font_vmo:  u64                   // +0xB0
-    custom_font_va:   u64                   // +0xB8
-    custom_font_mlen: u64                   // +0xC0
-    anim_timer_id:    u64                   // +0xC8
-    anim_timer_armed: u32                   // +0xD0
-    _pad_anim:        u32                   // +0xD4
+    pool:             rt.SurfacePool        // +0x000 (368 B: backing VmObj, old pool, native_w/h, cursor, frame pacing, prev_dirty_rects)
+    port_h:           u64                   // +0x170
+    fonts_va:         u64                   // +0x178 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
+    fonts_map_len:    u64                   // +0x180 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
+    icons_va:         u64                   // +0x188
+    icons_map_len:    u64                   // +0x190
+    zoom_timer:       rt.AnimTimer          // +0x198 (24 B)
+    alt_timer:        rt.AnimTimer          // +0x1B0 (24 B)
+    anim_timer:       rt.AnimTimer          // +0x1C8 (24 B)
+    config_serial:    u32                   // +0x1E0
+    has_fonts:        u32                   // +0x1E4
+    has_shell:        u32                   // +0x1E8
+    should_exit:      u32                   // +0x1EC
+    custom_font_vmo:  u64                   // +0x1F0
+    custom_font_va:   u64                   // +0x1F8
+    custom_font_mlen: u64                   // +0x200
 end
-assert RuntimeState.SIZE == 0xD8
+assert RuntimeState.SIZE == 0x208
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
@@ -379,26 +377,18 @@ region text, exec, align=16
                 end
                 dmg_cnt := r0
 
-                addr @t0, rstate
-                a2:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.frame_seq]
-                a2 += 1
-                mem32[t0 + RuntimeState.pool + rt.SurfacePool.frame_seq] = a2:32
-                a3:32 = mem32[t0 + RuntimeState.config_serial]
-                movi @a0, proto.HANDLE_WINDOW
-                a1 := slot_i
+                addr @a0, rstate
+                a3:32 = mem32[a0 + RuntimeState.config_serial]
+                movi @a1, proto.HANDLE_WINDOW
+                a2:32 := slot_i:32
                 if dmg_cnt == 0 then
                     a4 = 0
                     a5 = 0
                 else
                     addr @a4, damage_rects
-                    a5 := dmg_cnt
+                    a5:32 := dmg_cnt:32
                 end
-                invoke window.present_damage
-
-                addr @a0, rstate
-                a1 := slot_i
-                a2 := now_ns
-                invoke rt.pool_mark_presented
+                invoke rt.pool_present
             .done:
             end
             ret
@@ -524,41 +514,38 @@ region text, exec, align=16
     cancel_timer:
         do
             let tkey @ abi.s0
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let t0 @ abi.t0, t1 @ abi.t1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+            let t0 @ abi.t0
 
             frame save abi.lr, abi.s0, align 16
                 tkey:32 := a0:32
                 addr @t0, rstate
-                a2 = 0
+                a0 = 0
                 if tkey:32 == KEY_ZOOM_TIMER then
-                    a2 = mem64[t0 + RuntimeState.zoom_timer_id]
-                    t1 = 0
-                    mem64[t0 + RuntimeState.zoom_timer_id] = t1
+                    a0 := t0
+                    a0 += RuntimeState.zoom_timer
                 elseif tkey:32 == KEY_ALT_BADGE_TIMER then
-                    a2 = mem64[t0 + RuntimeState.alt_timer_id]
-                    t1 = 0
-                    mem64[t0 + RuntimeState.alt_timer_id] = t1
+                    a0 := t0
+                    a0 += RuntimeState.alt_timer
                 end
-                if a2 ~= 0 then
+                if a0 ~= 0 then
                     a1 = mem64[t0 + RuntimeState.port_h]
-                    a0 = sc.SYS_PORT_CANCEL
+                    a2 := tkey
                     a3 = 0
                     a4 = 0
-                    a5 = 0
-                    invoke usys.u_syscall5
+                    invoke rt.anim_timer_sync
                 end
             end
             ret
         end
 
-    // arm_timer(timer_key, delay_ms) — cancels any prior instance and arms one-shot SYS_PORT_TIMER
+    // arm_timer(timer_key, delay_ms) — cancels any prior instance and arms one-shot rt.AnimTimer
     align 4
     arm_timer:
         do
             let tkey @ abi.s0, dms @ abi.s1
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 
             frame save abi.lr, abi.s0, abi.s1, align 16
                 tkey:32 := a0:32
@@ -568,67 +555,60 @@ region text, exec, align=16
                 invoke cancel_timer
 
                 invoke usys.u_clock_monotonic
+                a3 := r0
                 movi @t0, NS_PER_MS
-                t1 := dms
-                t1 *= t0
-                r0 += t1
+                a4 := dms
+                a4 *= t0
 
-                a2 := r0
                 addr @t0, rstate
-                a1 = mem64[t0 + RuntimeState.port_h]
-                a0 = sc.SYS_PORT_TIMER
-                a3 := tkey
-                a4 = 0
-                a5 = 0
-                invoke usys.u_syscall5
-                if r1 == err.OK then
-                    addr @t0, rstate
-                    if tkey:32 == KEY_ZOOM_TIMER then
-                        mem64[t0 + RuntimeState.zoom_timer_id] = r0
-                    elseif tkey:32 == KEY_ALT_BADGE_TIMER then
-                        mem64[t0 + RuntimeState.alt_timer_id] = r0
-                    end
+                a0 = 0
+                if tkey:32 == KEY_ZOOM_TIMER then
+                    a0 := t0
+                    a0 += RuntimeState.zoom_timer
+                elseif tkey:32 == KEY_ALT_BADGE_TIMER then
+                    a0 := t0
+                    a0 += RuntimeState.alt_timer
+                end
+                if a0 ~= 0 then
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    a2 := tkey
+                    invoke rt.anim_timer_sync
                 end
             end
             ret
         end
 
-    // ensure_anim_timer() — arms one-shot 16 ms KEY_ANIM_TIMER ONLY while core.is_animating != 0 (0% idle CPU)
+    // ensure_anim_timer() — syncs one-shot 16 ms KEY_ANIM_TIMER via rt.AnimTimer (0% idle CPU)
     align 4
     ensure_anim_timer:
         do
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+            let r0 @ abi.ret0, t0 @ abi.t0
 
             frame save abi.lr, align 16
-                addr @t0, rstate
-                t1:32 = mem32[t0 + RuntimeState.anim_timer_armed]
-                if t1:32 ~= 0 then
-                    goto .done
-                end
                 addr @a0, term_state
                 invoke core.is_animating
                 if r0 == 0 then
+                    addr @t0, rstate
+                    a0 := t0
+                    a0 += RuntimeState.anim_timer
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    a2 = KEY_ANIM_TIMER
+                    a3 = 0
+                    a4 = 0
+                    invoke rt.anim_timer_sync
                     goto .done
                 end
 
                 invoke usys.u_clock_monotonic
-                movi @t0, ANIM_FRAME_NS
-                r0 += t0
-                a2 := r0
+                a3 := r0
                 addr @t0, rstate
+                a0 := t0
+                a0 += RuntimeState.anim_timer
                 a1 = mem64[t0 + RuntimeState.port_h]
-                a0 = sc.SYS_PORT_TIMER
-                a3 = KEY_ANIM_TIMER
-                a4 = 0
-                a5 = 0
-                invoke usys.u_syscall5
-                if r1 == err.OK then
-                    addr @t0, rstate
-                    mem64[t0 + RuntimeState.anim_timer_id] = r0
-                    t1 = 1
-                    mem32[t0 + RuntimeState.anim_timer_armed] = t1:32
-                end
+                a2 = KEY_ANIM_TIMER
+                movi @a4, ANIM_FRAME_NS
+                invoke rt.anim_timer_sync
             .done:
             end
             ret
@@ -1108,7 +1088,7 @@ region text, exec, align=16
             mem32[a1 + proto.OpenRequest.surface_flags] = t0:32
             t0 = 8
             mem32[a1 + proto.OpenRequest.title_len] = t0:32
-            t0 = 16
+            t0 = 13
             mem32[a1 + proto.OpenRequest.app_id_len] = t0:32
 
             addr @a2, str_init_title
@@ -1165,33 +1145,39 @@ region text, exec, align=16
                 addr @t1, port_evs
                 t0 += t1
                 ev_key = mem64[t0 + ipc.PortEvent.user_key]
+                a1 = mem64[t0 + ipc.PortEvent.req_id]
                 if ev_key == KEY_ZOOM_TIMER then
-                    addr @t0, rstate
-                    t1 = 0
-                    mem64[t0 + RuntimeState.zoom_timer_id] = t1
-                    invoke usys.u_clock_monotonic
-                    a2 := r0
-                    addr @a0, term_state
-                    a1 = KEY_ZOOM_TIMER
-                    invoke core.on_timer
+                    addr @a0, rstate
+                    a0 += RuntimeState.zoom_timer
+                    invoke rt.anim_timer_on_fired
+                    if r0 ~= 0 then
+                        invoke usys.u_clock_monotonic
+                        a2 := r0
+                        addr @a0, term_state
+                        a1 = KEY_ZOOM_TIMER
+                        invoke core.on_timer
+                    end
                 elseif ev_key == KEY_ALT_BADGE_TIMER then
-                    addr @t0, rstate
-                    t1 = 0
-                    mem64[t0 + RuntimeState.alt_timer_id] = t1
-                    invoke usys.u_clock_monotonic
-                    a2 := r0
-                    addr @a0, term_state
-                    a1 = KEY_ALT_BADGE_TIMER
-                    invoke core.on_timer
+                    addr @a0, rstate
+                    a0 += RuntimeState.alt_timer
+                    invoke rt.anim_timer_on_fired
+                    if r0 ~= 0 then
+                        invoke usys.u_clock_monotonic
+                        a2 := r0
+                        addr @a0, term_state
+                        a1 = KEY_ALT_BADGE_TIMER
+                        invoke core.on_timer
+                    end
                 elseif ev_key == KEY_ANIM_TIMER then
-                    addr @t0, rstate
-                    t1 = 0
-                    mem64[t0 + RuntimeState.anim_timer_id] = t1
-                    mem32[t0 + RuntimeState.anim_timer_armed] = t1:32
-                    invoke usys.u_clock_monotonic
-                    a1 := r0
-                    addr @a0, term_state
-                    invoke core.on_anim_tick
+                    addr @a0, rstate
+                    a0 += RuntimeState.anim_timer
+                    invoke rt.anim_timer_on_fired
+                    if r0 ~= 0 then
+                        invoke usys.u_clock_monotonic
+                        a1 := r0
+                        addr @a0, term_state
+                        invoke core.on_anim_tick
+                    end
                 end
                 ev_idx += 1
             end
