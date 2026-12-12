@@ -208,11 +208,27 @@ contract drain_shell_stream
     stack_net 0
 end
 
+contract send_launch_cd
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 1024
+    stack_net 0
+end
+
+contract handle_drop_payload
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 5120
+    stack_net 0
+end
+
 contract handle_window_event
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 5632
+    stack_max 6144
     stack_net 0
 end
 
@@ -794,6 +810,108 @@ region text, exec, align=16
             ret
         end
 
+    // send_launch_cd() — reads optional HANDLE_LAUNCH_ARGS (Slot 10) and writes sanitized "cd <arg>\n" to HANDLE_SHELL_IO
+    align 4
+    send_launch_cd:
+        do
+            let alen @ abi.s0, idx @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, locals(arg_buf: u8[256], cmd_buf: u8[264]), align 16
+                addr_stack @a0, frame.arg_buf
+                a1 = 255
+                invoke rt.read_launch_arg
+                if r0 == 0 then
+                    goto .done
+                end
+                alen := r0
+
+                addr @t0, rstate
+                t1:32 = mem32[t0 + RuntimeState.has_shell]
+                if t1:32 == 0 then
+                    goto .done
+                end
+
+                // Reject any control character (< 0x20 or 0x7F) to prevent command injection
+                addr_stack @a0, frame.arg_buf
+                idx = 0
+                while idx <u alen do
+                    t0 = mem8[a0 + idx]
+                    if t0 <u 0x20 then
+                        goto .done
+                    end
+                    if t0 == 0x7F then
+                        goto .done
+                    end
+                    idx += 1
+                end
+
+                // Build "cd " + arg + "\n"
+                addr_stack @a1, frame.cmd_buf
+                t0 = 'c'
+                mem8[a1 + 0] = t0
+                t0 = 'd'
+                mem8[a1 + 1] = t0
+                t0 = ' '
+                mem8[a1 + 2] = t0
+                idx = 0
+                while idx <u alen do
+                    t0 = mem8[a0 + idx]
+                    t1 := idx
+                    t1 += 3
+                    mem8[a1 + t1] = t0
+                    idx += 1
+                end
+                t1 := alen
+                t1 += 3
+                t0 = 0x0A
+                mem8[a1 + t1] = t0
+
+                a0 := a1
+                a1 := alen
+                a1 += 4
+                invoke write_raw_shell
+            .done:
+            end
+            ret
+        end
+
+    // handle_drop_payload(arg0=ptr, arg1=len) — strips control chars (< 0x20, 0x7F) and pastes into active shell
+    align 4
+    handle_drop_payload:
+        do
+            let src @ abi.s0, slen @ abi.s1, wlen @ abi.s2, idx @ abi.s3
+            let a0 @ abi.arg0, a1 @ abi.arg1
+            let t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(clean_buf: u8[256]), align 16
+                src := a0
+                slen := a1
+                if slen >u 255 then
+                    slen = 255
+                end
+                addr_stack @a0, frame.clean_buf
+                wlen = 0
+                idx = 0
+                while idx <u slen do
+                    t0 = mem8[src + idx]
+                    if t0 >=u 0x20 then
+                        if t0 ~= 0x7F then
+                            mem8[a0 + wlen] = t0
+                            wlen += 1
+                        end
+                    end
+                    idx += 1
+                end
+                if wlen ~= 0 then
+                    a1 := wlen
+                    invoke write_shell_bytes
+                end
+            end
+            ret
+        end
+
     // handle_window_event(buf_ptr, blen, rx_handle)
     align 4
     handle_window_event:
@@ -906,6 +1024,40 @@ region text, exec, align=16
                             invoke core.stage_paste
                             if r0:32 == core.ACTION_COMMIT_PASTE then
                                 invoke commit_staged_paste
+                            end
+                        end
+                    end
+
+                elseif kind == proto.EVENT_DROP then
+                    if blen >=u proto.DropEvent.SIZE then
+                        t0:32 = mem32[bufp + proto.DropEvent.kind]
+                        if t0:32 == 2 then
+                            t1:32 = mem32[bufp + proto.DropEvent.payload_len]
+                            if t1:32 ~= 0 then
+                                if t1:32 <=u 255 then
+                                    t0 := blen
+                                    t0 -= proto.DropEvent.SIZE
+                                    if t1 <=u t0 then
+                                        a0 := bufp
+                                        a0 += proto.DropEvent.SIZE
+                                        a1 := t1
+                                        invoke handle_drop_payload
+                                    end
+                                end
+                            end
+                        elseif t0:32 == 3 then
+                            t1:32 = mem32[bufp + proto.DropEvent.payload_len]
+                            if t1:32 ~= 0 then
+                                if t1:32 <=u 255 then
+                                    t0 := blen
+                                    t0 -= proto.DropEvent.SIZE
+                                    if t1 <=u t0 then
+                                        a0 := bufp
+                                        a0 += proto.DropEvent.SIZE
+                                        a1 := t1
+                                        invoke handle_drop_payload
+                                    end
+                                end
                             end
                         end
                     end
@@ -1063,6 +1215,7 @@ region text, exec, align=16
                 addr @a0, term_state
                 invoke core.write_offline_banner
             end
+            invoke send_launch_cd
 
             // 4. Open pure-CSD toplevel Terminal window (1024x700 logical, min 600x400)
             addr @a1, open_req
