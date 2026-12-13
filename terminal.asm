@@ -271,7 +271,7 @@ region text, exec, align=16
                     addr @a0, font_svc
                     addr @a3, font_cache
                     movi @a4, FONT_CACHE_BYTES
-                    invoke font.init
+                    invoke font.init_trusted
                     if r0 == font.OK then
                         addr @t0, rstate
                         t1 = 1
