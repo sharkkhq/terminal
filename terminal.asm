@@ -53,6 +53,7 @@ HANDLE_STORAGE      = (1 << 16) | 8
 HANDLE_SHELL_BROKER = (1 << 16) | 9
 
 KEY_WINDOW          = 1
+KEY_PREFS_WIN       = 2
 KEY_ZOOM_TIMER      = 3
 KEY_ALT_BADGE_TIMER = 4
 KEY_ANIM_TIMER      = 5
@@ -88,8 +89,12 @@ struct RuntimeState, layout=c
     fs_port_h:        u64                   // +0x218 private storage RPC port
     has_storage:      u32                   // +0x220
     _pad_stor:        u32                   // +0x224
+    prefs_pool:       rt.SurfacePool        // +0x230 (376 B, independent frame_pending credit!)
+    prefs_win_ch:     u64                   // +0x3A8 secondary OS Preferences window ChannelEnd (0 if closed)
+    prefs_cfg_serial: u32                   // +0x3B0
+    _pad_prefs:       u32                   // +0x3B4
 end
-assert RuntimeState.SIZE == 0x230
+assert RuntimeState.SIZE == 0x3B8
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
@@ -98,6 +103,7 @@ assert RuntimeState.ALIGN == 8
 
 region rodata, alloc, align=8
     str_init_title:  byte "Terminal", 0
+    str_prefs_title: byte "Terminal Preferences", 0
     str_app_id:      byte "ruby.terminal", 0
     str_bp_start:    byte 0x1B, "[200~", 0
     str_bp_end:      byte 0x1B, "[201~", 0
@@ -108,12 +114,12 @@ region rodata, alloc, align=8
     str_term_dir_path:  byte "Settings/Terminal", 0
     str_term_toml_path: byte "Settings/Terminal/config.toml", 0
     str_shell_toml_p:   byte "Settings/shell.toml", 0
-    // Global Menu strings (Terminal / Shell / Edit / View / Window)
+    // Global Menu strings (Terminal / Shell / Edit / View / Window / Help)
     sm_term:     byte "Terminal"
+    sm_about:    byte "About Terminal"
     sm_prefs:    byte "Preferences..."
     sm_sc_prefs: byte "Ctrl+,"
-    sm_hide:     byte "Minimize Terminal"
-    sm_sc_hide:  byte "Ctrl+M"
+    sm_sc_min:   byte "Ctrl+M"
     sm_quit:     byte "Quit Terminal"
     sm_sc_quit:  byte "Ctrl+Q"
     sm_shell:    byte "Shell"
@@ -121,6 +127,11 @@ region rodata, alloc, align=8
     sm_sc_nwin:  byte "Ctrl+Shift+N"
     sm_newtab:   byte "New Tab"
     sm_sc_ntab:  byte "Ctrl+Shift+T"
+    sm_splith:   byte "Split Horizontally"
+    sm_sc_splh:  byte "Ctrl+Shift+O"
+    sm_splitv:   byte "Split Vertically"
+    sm_sc_splv:  byte "Ctrl+Shift+E"
+    sm_clspane:  byte "Close Pane"
     sm_clstab:   byte "Close Tab"
     sm_sc_ctab:  byte "Ctrl+Shift+W"
     sm_clswin:   byte "Close Window"
@@ -129,6 +140,7 @@ region rodata, alloc, align=8
     sm_sc_copy:  byte "Ctrl+Shift+C"
     sm_paste:    byte "Paste"
     sm_sc_paste: byte "Ctrl+Shift+V"
+    sm_selall:   byte "Select All"
     sm_find:     byte "Find..."
     sm_sc_find:  byte "Ctrl+Shift+F"
     sm_clear:    byte "Clear Scrollback"
@@ -145,6 +157,9 @@ region rodata, alloc, align=8
     sm_win:      byte "Window"
     sm_min:      byte "Minimize"
     sm_max:      byte "Maximize / Restore"
+    sm_help:     byte "Help"
+    sm_thelp:    byte "Terminal Help"
+    sm_sc_help:  byte "F1"
 
     emit unicode.rodata
     emit deflate.rodata
@@ -185,9 +200,9 @@ region bss, write, nobits, align=16
     toml_io_buf:     reserve u8[16384]
     gm_builder:      reserve u8[gmenu.MenuBuilder.SIZE]
     gm_secs:         reserve u8[8 * proto.GlobalMenuSection.SIZE]
-    gm_items:        reserve u8[32 * proto.GlobalMenuItem.SIZE]
-    gm_strs:         reserve u8[1024]
-    gm_out:          reserve u8[2048]
+    gm_items:        reserve u8[48 * proto.GlobalMenuItem.SIZE]
+    gm_strs:         reserve u8[1536]
+    gm_out:          reserve u8[2560]
     synth_key_ev:    reserve u8[proto.KeyEvent.SIZE]
 end
 
@@ -375,15 +390,55 @@ contract handle_window_event
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 10240
+    stack_max 11264
     stack_net 0
 end
 
 contract publish_global_menu
-    inputs    none
+    inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_max 4352
+    stack_net 0
+end
+
+contract open_prefs_window
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 4864
+    stack_net 0
+end
+
+contract close_prefs_window
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract flush_prefs_frame
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 4096
+    stack_net 0
+end
+
+contract dispatch_menu_action
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 10240
+    stack_net 0
+end
+
+contract handle_prefs_event
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 11264
     stack_net 0
 end
 
@@ -393,14 +448,15 @@ end
 
 region text, exec, align=16
 
-    // publish_global_menu() — registers Terminal's native macOS-style Global Menu ("GMNU" v1)
+    // publish_global_menu(chan_h) — registers Terminal's complete native macOS-style Global Menu ("GMNU" v1)
     align 4
     publish_global_menu:
         do
-            let b @ abi.s0
+            let b @ abi.s0, chan_h @ abi.s1
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let r0 @ abi.ret0, t0 @ abi.t0
-            frame save abi.lr, abi.s0, align 16
+            frame save abi.lr, abi.s0, abi.s1, align 16
+                chan_h := a0
                 addr @b, gm_builder
                 addr @t0, gm_secs
                 mem64[b + gmenu.MenuBuilder.sections_ptr] = t0
@@ -408,11 +464,11 @@ region text, exec, align=16
                 mem32[b + gmenu.MenuBuilder.sections_cap] = t0:32
                 addr @t0, gm_items
                 mem64[b + gmenu.MenuBuilder.items_ptr] = t0
-                t0 = 32
+                t0 = 48
                 mem32[b + gmenu.MenuBuilder.items_cap] = t0:32
                 addr @t0, gm_strs
                 mem64[b + gmenu.MenuBuilder.strings_ptr] = t0
-                t0 = 1024
+                movi @t0, 1536
                 mem32[b + gmenu.MenuBuilder.strings_cap] = t0:32
                 a0 := b
                 invoke gmenu.builder_reset
@@ -424,19 +480,19 @@ region text, exec, align=16
                 a3 = proto.MENU_SEC_APP_TITLE
                 invoke gmenu.builder_begin_menu
                 a0 := b
-                a1 = proto.MENU_ACT_PREFERENCES
-                addr @a2, sm_prefs
+                a1 = proto.MENU_ACT_ABOUT
+                addr @a2, sm_about
                 a3 = 14
-                addr @a4, sm_sc_prefs
-                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
                 invoke gmenu.builder_add_item
                 a0 := b
                 invoke gmenu.builder_add_separator
                 a0 := b
-                a1 = proto.MENU_ACT_HIDE
-                addr @a2, sm_hide
-                a3 = 17
-                addr @a4, sm_sc_hide
+                a1 = proto.MENU_ACT_PREFERENCES
+                addr @a2, sm_prefs
+                a3 = 14
+                addr @a4, sm_sc_prefs
                 movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
                 invoke gmenu.builder_add_item
                 a0 := b
@@ -468,6 +524,29 @@ region text, exec, align=16
                 a3 = 7
                 addr @a4, sm_sc_ntab
                 movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_CUSTOM_BASE + 3
+                addr @a2, sm_splith
+                a3 = 18
+                addr @a4, sm_sc_splh
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_CUSTOM_BASE + 4
+                addr @a2, sm_splitv
+                a3 = 16
+                addr @a4, sm_sc_splv
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_CUSTOM_BASE + 5
+                addr @a2, sm_clspane
+                a3 = 10
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
                 invoke gmenu.builder_add_item
                 a0 := b
                 invoke gmenu.builder_add_separator
@@ -505,6 +584,13 @@ region text, exec, align=16
                 a3 = 5
                 addr @a4, sm_sc_paste
                 movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_SELECT_ALL
+                addr @a2, sm_selall
+                a3 = 10
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
                 invoke gmenu.builder_add_item
                 a0 := b
                 invoke gmenu.builder_add_separator
@@ -570,7 +656,7 @@ region text, exec, align=16
                 a1 = proto.MENU_ACT_MINIMIZE
                 addr @a2, sm_min
                 a3 = 8
-                addr @a4, sm_sc_hide
+                addr @a4, sm_sc_min
                 movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
                 invoke gmenu.builder_add_item
                 a0 := b
@@ -590,16 +676,300 @@ region text, exec, align=16
                 movi @a5, (proto.MENU_ITEM_ENABLED << 32)
                 invoke gmenu.builder_add_item
 
+                // 6. Help
+                a0 := b
+                addr @a1, sm_help
+                a2 = 4
+                a3 = 0
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_HELP
+                addr @a2, sm_thelp
+                a3 = 13
+                addr @a4, sm_sc_help
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 2)
+                invoke gmenu.builder_add_item
+
                 a0 := b
                 addr @a1, gm_out
-                a2 = 2048
+                movi @a2, 2560
                 invoke gmenu.builder_finish
                 if r0 >u 0 then
                     a2 := r0
-                    movi @a0, proto.HANDLE_WINDOW
+                    a0 := chan_h
                     addr @a1, gm_out
                     invoke window.set_menu
                 end
+            end
+            ret
+        end
+
+    // open_prefs_window() — lazily opens or focuses the genuine second OS Preferences window via MSG_CREATE_WINDOW
+    align 4
+    open_prefs_window:
+        do
+            let pch @ abi.s0
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, align 16
+                addr @t0, rstate
+                pch = mem64[t0 + RuntimeState.prefs_win_ch]
+                if pch ~= 0 then
+                    // Already open -> raise & focus existing Preferences window (never open duplicate!)
+                    a0 := pch
+                    a1 = proto.REQUEST_RESTORE
+                    invoke window.request_state
+                    goto .done
+                end
+
+                movi @a0, proto.HANDLE_WINDOW
+                invoke window.create_window
+                if r1 ~= err.OK then
+                    goto .done
+                end
+                if r0 == 0 then
+                    goto .done
+                end
+                pch := r0
+
+                // Zero prefs_pool & save handle
+                addr @t0, rstate
+                t0 += RuntimeState.prefs_pool
+                a0 = 0
+                t1 = 0
+                while a0 <u rt.SurfacePool.SIZE do
+                    mem64[t0 + a0] = t1
+                    a0 += 8
+                end
+                addr @t0, rstate
+                mem64[t0 + RuntimeState.prefs_win_ch] = pch
+                t1 = 0
+                mem32[t0 + RuntimeState.prefs_cfg_serial] = t1:32
+
+                // Bind prefs_win_ch to master port_h with distinct KEY_PREFS_WIN
+                a1 = mem64[t0 + RuntimeState.port_h]
+                a0 = sc.SYS_PORT_BIND
+                a2 := pch
+                a3 = ipc.SIG_READABLE | ipc.SIG_PEER_CLOSED
+                a4 = KEY_PREFS_WIN
+                a5 = 0
+                invoke usys.u_syscall5
+
+                // Open 520x440 pt pure-CSD Preferences window
+                addr @a1, open_req
+                a0 = 0
+                t0 = 0
+                while a0 <u proto.OpenRequest.SIZE do
+                    mem64[a1 + a0] = t0
+                    a0 += 8
+                end
+                t0 = proto.ROLE_WINDOW
+                mem32[a1 + proto.OpenRequest.role] = t0:32
+                t0 = 6
+                mem32[a1 + proto.OpenRequest.corner_radius] = t0:32
+                t0 = core.PREFS_WIN_W_PT
+                mem32[a1 + proto.OpenRequest.width] = t0:32
+                t0 = core.PREFS_WIN_H_PT
+                mem32[a1 + proto.OpenRequest.height] = t0:32
+                t0 = 480
+                mem32[a1 + proto.OpenRequest.min_width] = t0:32
+                t0 = 400
+                mem32[a1 + proto.OpenRequest.min_height] = t0:32
+                t0 = proto.FLAG_CLOSABLE | proto.FLAG_PREMUL_ALPHA | proto.FLAG_ROUNDED_CLIP
+                mem32[a1 + proto.OpenRequest.surface_flags] = t0:32
+                t0 = 20
+                mem32[a1 + proto.OpenRequest.title_len] = t0:32
+                t0 = 13
+                mem32[a1 + proto.OpenRequest.app_id_len] = t0:32
+
+                addr @a2, str_prefs_title
+                a3 := a1
+                a3 += proto.OpenRequest.title
+                a0 = 0
+                while a0 <u 20 do
+                    t0 = mem8[a2 + a0]
+                    mem8[a3 + a0] = t0
+                    a0 += 1
+                end
+
+                addr @a2, str_app_id
+                a3 := a1
+                a3 += proto.OpenRequest.app_id
+                a0 = 0
+                while a0 <u 13 do
+                    t0 = mem8[a2 + a0]
+                    mem8[a3 + a0] = t0
+                    a0 += 1
+                end
+
+                a0 := pch
+                invoke window.open
+
+                a0 := pch
+                invoke publish_global_menu
+
+                addr @t0, term_state
+                movi @t1, core.State.prefs_open
+                a0 = 1
+                mem8[t0 + t1] = a0
+                movi @t1, core.State.prefs_dirty
+                mem8[t0 + t1] = a0
+                movi @t1, core.State.prefs_hover
+                movi @a0, 0xFFFFFFFF
+                mem32[t0 + t1] = a0:32
+            .done:
+            end
+            ret
+        end
+
+    // close_prefs_window() — cleanly unbinds, closes prefs_win_ch & frees its SurfacePool VMO
+    align 4
+    close_prefs_window:
+        do
+            let pch @ abi.s0
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, align 16
+                addr @t0, rstate
+                pch = mem64[t0 + RuntimeState.prefs_win_ch]
+                t1 = 0
+                mem64[t0 + RuntimeState.prefs_win_ch] = t1
+                mem32[t0 + RuntimeState.prefs_cfg_serial] = t1:32
+
+                if pch ~= 0 then
+                    a0 := pch
+                    invoke window.close
+
+                    addr @t0, rstate
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    if a1 ~= 0 then
+                        a0 = sc.SYS_PORT_BIND
+                        a2 := pch
+                        a3 = 0
+                        a4 = KEY_PREFS_WIN
+                        a5 = ipc.PORT_BIND_UNBIND
+                        invoke usys.u_syscall5
+                    end
+
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := pch
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+
+                addr @t0, rstate
+                a0 = mem64[t0 + RuntimeState.prefs_pool + rt.SurfacePool.vmo_h]
+                a1 = mem64[t0 + RuntimeState.prefs_pool + rt.SurfacePool.vmo_va]
+                a2 = mem64[t0 + RuntimeState.prefs_pool + rt.SurfacePool.vmo_bytes]
+                if a0 ~= 0 then
+                    invoke rt.free_vmo
+                end
+                addr @a0, rstate
+                a0 += RuntimeState.prefs_pool
+                invoke rt.retire_old_pool
+
+                addr @t0, rstate
+                t0 += RuntimeState.prefs_pool
+                a0 = 0
+                t1 = 0
+                while a0 <u rt.SurfacePool.SIZE do
+                    mem64[t0 + a0] = t1
+                    a0 += 8
+                end
+
+                addr @t0, term_state
+                movi @t1, core.State.prefs_open
+                a0 = 0
+                mem8[t0 + t1] = a0
+                movi @t1, core.State.prefs_dirty
+                mem8[t0 + t1] = a0
+                movi @t1, core.State.prefs_hover
+                movi @a0, 0xFFFFFFFF
+                mem32[t0 + t1] = a0:32
+            end
+            ret
+        end
+
+    // flush_prefs_frame() — repaints & presents the independent Preferences OS window using its own SurfacePool
+    align 4
+    flush_prefs_frame:
+        do
+            let pch @ abi.s0, slot_i @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+
+            addr @t0, rstate
+            t1 = mem64[t0 + RuntimeState.prefs_win_ch]
+            if t1 == 0 then
+                ret
+            end
+            t1 = mem64[t0 + RuntimeState.prefs_pool + rt.SurfacePool.vmo_va]
+            if t1 == 0 then
+                ret
+            end
+
+            frame save abi.lr, abi.s0, abi.s1, locals(surf: u8[blit.BlitSurface.SIZE]), align 16
+                addr @t0, rstate
+                pch = mem64[t0 + RuntimeState.prefs_win_ch]
+                t1:32 = mem32[t0 + RuntimeState.prefs_pool + rt.SurfacePool.fresh_pool]
+                if t1:32 == 0 then
+                    addr @a0, term_state
+                    invoke core.prefs_has_dirty
+                    if r0 == 0 then
+                        goto .done
+                    end
+                end
+
+                invoke usys.u_clock_monotonic
+                a1 := r0
+                addr @a0, rstate
+                a0 += RuntimeState.prefs_pool
+                invoke rt.pool_can_present
+                if r0 == 0 then
+                    goto .done
+                end
+
+                addr @a0, rstate
+                a0 += RuntimeState.prefs_pool
+                invoke rt.pool_acquire_back_slot
+                if r1 == 0 then
+                    goto .done
+                end
+                slot_i := r0
+
+                addr @t0, rstate
+                a1 := r1
+                a2:32 = mem32[t0 + RuntimeState.prefs_pool + rt.SurfacePool.native_w]
+                a3:32 = mem32[t0 + RuntimeState.prefs_pool + rt.SurfacePool.native_h]
+                a4 := a2
+                addr_stack @a0, frame.surf
+                invoke blit.surface_init
+
+                addr @a0, term_state
+                addr_stack @a1, frame.surf
+                addr @a2, render_res
+                invoke core.paint_prefs_window
+
+                addr @a0, rstate
+                a3:32 = mem32[a0 + RuntimeState.prefs_cfg_serial]
+                a0 += RuntimeState.prefs_pool
+                a1 := pch
+                a2:32 := slot_i:32
+                a4 = 0
+                a5 = 0
+                invoke rt.pool_present
+                if r0 ~= err.OK then
+                    addr @t0, term_state
+                    movi @t1, core.State.prefs_dirty
+                    a0 = 1
+                    mem8[t0 + t1] = a0
+                end
+            .done:
             end
             ret
         end
@@ -1827,6 +2197,7 @@ region text, exec, align=16
                 pser:32 := a2:32
 
                 if act:32 == core.ACTION_CLOSE then
+                    invoke close_prefs_window
                     movi @a0, proto.HANDLE_WINDOW
                     invoke window.close
                     addr @t0, rstate
@@ -1906,6 +2277,10 @@ region text, exec, align=16
                     invoke arm_timer
                 elseif act:32 == core.ACTION_NEW_WINDOW then
                     invoke request_new_window
+                elseif act:32 == core.ACTION_OPEN_PREFS then
+                    invoke open_prefs_window
+                elseif act:32 == core.ACTION_CLOSE_PREFS then
+                    invoke close_prefs_window
                 end
 
                 invoke sync_config_saves
@@ -2286,6 +2661,14 @@ region text, exec, align=16
                                 addr @a1, font_svc
                                 invoke core.recalc_metrics
                                 invoke sync_pane_resizes
+                                addr @t0, rstate
+                                t1 = mem64[t0 + RuntimeState.prefs_win_ch]
+                                if t1 ~= 0 then
+                                    addr @t0, term_state
+                                    movi @t1, core.State.prefs_dirty
+                                    a0 = 1
+                                    mem8[t0 + t1] = a0
+                                end
                             else
                                 a0 := rxh
                                 a1 = mem64[stack + frame.new_va]
@@ -2303,104 +2686,314 @@ region text, exec, align=16
                     end
 
                 elseif kind == proto.EVENT_MENU_ACTION then
-                    a1:32 = mem32[bufp + proto.Header.serial]
-                    if a1:32 == proto.MENU_ACT_QUIT then
-                        movi @a0, proto.HANDLE_WINDOW
-                        invoke window.close
-                        addr @t0, rstate
-                        t1 = 1
-                        mem32[t0 + RuntimeState.should_exit] = t1:32
-                    elseif a1:32 == proto.MENU_ACT_CLOSE_WINDOW then
-                        movi @a0, proto.HANDLE_WINDOW
-                        invoke window.close
-                        addr @t0, rstate
-                        t1 = 1
-                        mem32[t0 + RuntimeState.should_exit] = t1:32
-                    elseif a1:32 == proto.MENU_ACT_HIDE then
-                        movi @a0, proto.HANDLE_WINDOW
-                        a1 = proto.REQUEST_MINIMIZE
-                        invoke window.request_state
-                    elseif a1:32 == proto.MENU_ACT_MINIMIZE then
-                        movi @a0, proto.HANDLE_WINDOW
-                        a1 = proto.REQUEST_MINIMIZE
-                        invoke window.request_state
-                    elseif a1:32 == proto.MENU_ACT_FULLSCREEN then
-                        movi @a0, proto.HANDLE_WINDOW
-                        a1 = proto.REQUEST_TOGGLE_MAX
-                        invoke window.request_state
-                    elseif a1:32 == proto.MENU_ACT_ZOOM_WINDOW then
-                        movi @a0, proto.HANDLE_WINDOW
-                        a1 = proto.REQUEST_TOGGLE_MAX
-                        invoke window.request_state
-                    elseif a1:32 == proto.MENU_ACT_NEW_WINDOW then
-                        invoke request_new_window
-                    else
-                        // Synthesize matching Terminal shortcut KeyEvent into core.on_key (zero duplication!)
-                        a2 = 0
-                        a3 = 0
-                        if a1:32 == proto.MENU_ACT_PREFERENCES then
-                            a2 = 0x36
-                            a3 = devt.MOD_CTRL
-                        elseif a1:32 == proto.MENU_ACT_NEW_TAB then
-                            a2 = 0x17
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_CUSTOM_BASE + 1 then
-                            a2 = 0x1A
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_COPY then
-                            a2 = 0x06
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_PASTE then
-                            a2 = 0x19
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_FIND then
-                            a2 = 0x09
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_CUSTOM_BASE + 2 then
-                            a2 = 0x0E
-                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
-                        elseif a1:32 == proto.MENU_ACT_ZOOM_IN then
-                            a2 = 0x2E
-                            a3 = devt.MOD_CTRL
-                        elseif a1:32 == proto.MENU_ACT_ZOOM_OUT then
-                            a2 = 0x2D
-                            a3 = devt.MOD_CTRL
-                        elseif a1:32 == proto.MENU_ACT_ZOOM_RESET then
-                            a2 = 0x27
-                            a3 = devt.MOD_CTRL
-                        end
-                        if a2 ~= 0 then
-                            addr @t0, synth_key_ev
-                            mem32[t0 + proto.KeyEvent.hid_code] = a2:32
-                            t1 = 0
-                            mem32[t0 + proto.KeyEvent.utf32] = t1:32
-                            mem32[t0 + proto.KeyEvent.modifiers] = a3:32
-                            t1 = devt.KEY_DOWN
-                            mem32[t0 + proto.KeyEvent.key_flags] = t1:32
-                            invoke usys.u_clock_monotonic
-                            addr @t0, synth_key_ev
-                            mem64[t0 + proto.KeyEvent.timestamp_ns] = r0
-
-                            addr @a0, term_state
-                            addr @a1, synth_key_ev
-                            addr @a2, key_tx_buf
-                            addr_stack @a3, frame.pout
-                            invoke core.on_key
-
-                            addr_stack @t0, frame.pout
-                            a0:32 = mem32[t0 + core.PointerOutcome.action]
-                            a1:32 = mem32[t0 + core.PointerOutcome.aux]
-                            a2 = 0
-                            invoke dispatch_outcome
-                        end
-                    end
+                    a0:32 = mem32[bufp + proto.Header.serial]
+                    a1 = 0
+                    invoke dispatch_menu_action
 
                 elseif kind == proto.EVENT_CLOSE_REQUESTED then
+                    invoke close_prefs_window
                     movi @a0, proto.HANDLE_WINDOW
                     invoke window.close
                     addr @t0, rstate
                     t1 = 1
                     mem32[t0 + RuntimeState.should_exit] = t1:32
+                end
+            .done:
+                if rxh ~= 0 then
+                    a0 := rxh
+                    a1 = 0
+                    a2 = 0
+                    invoke rt.free_vmo
+                end
+            end
+            ret
+        end
+
+    // dispatch_menu_action(action_id, from_prefs) — routes Global Menu actions for BOTH main & Preferences windows!
+    align 4
+    dispatch_menu_action:
+        do
+            let act @ abi.s0, from_p @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, locals(pout: u8[core.PointerOutcome.SIZE]), align 16
+                act:32 := a0:32
+                from_p:32 := a1:32
+
+                if act:32 == proto.MENU_ACT_QUIT then
+                    invoke close_prefs_window
+                    movi @a0, proto.HANDLE_WINDOW
+                    invoke window.close
+                    addr @t0, rstate
+                    t1 = 1
+                    mem32[t0 + RuntimeState.should_exit] = t1:32
+                elseif act:32 == proto.MENU_ACT_CLOSE_WINDOW then
+                    if from_p:32 ~= 0 then
+                        invoke close_prefs_window
+                    else
+                        invoke close_prefs_window
+                        movi @a0, proto.HANDLE_WINDOW
+                        invoke window.close
+                        addr @t0, rstate
+                        t1 = 1
+                        mem32[t0 + RuntimeState.should_exit] = t1:32
+                    end
+                elseif act:32 == proto.MENU_ACT_PREFERENCES then
+                    invoke open_prefs_window
+                elseif act:32 == proto.MENU_ACT_ABOUT then
+                    invoke usys.u_clock_monotonic
+                    a2 := r0
+                    addr @a0, term_state
+                    a1 = 1
+                    invoke core.show_info_toast
+                    a0 = KEY_ZOOM_TIMER
+                    a1 = 3500
+                    invoke arm_timer
+                elseif act:32 == proto.MENU_ACT_HELP then
+                    invoke usys.u_clock_monotonic
+                    a2 := r0
+                    addr @a0, term_state
+                    a1 = 2
+                    invoke core.show_info_toast
+                    a0 = KEY_ZOOM_TIMER
+                    a1 = 4500
+                    invoke arm_timer
+                elseif act:32 == proto.MENU_ACT_MINIMIZE then
+                    if from_p:32 ~= 0 then
+                        addr @t0, rstate
+                        a0 = mem64[t0 + RuntimeState.prefs_win_ch]
+                        if a0 ~= 0 then
+                            a1 = proto.REQUEST_MINIMIZE
+                            invoke window.request_state
+                        end
+                    else
+                        movi @a0, proto.HANDLE_WINDOW
+                        a1 = proto.REQUEST_MINIMIZE
+                        invoke window.request_state
+                    end
+                elseif act:32 == proto.MENU_ACT_HIDE then
+                    movi @a0, proto.HANDLE_WINDOW
+                    a1 = proto.REQUEST_MINIMIZE
+                    invoke window.request_state
+                elseif act:32 == proto.MENU_ACT_FULLSCREEN then
+                    movi @a0, proto.HANDLE_WINDOW
+                    a1 = proto.REQUEST_TOGGLE_MAX
+                    invoke window.request_state
+                elseif act:32 == proto.MENU_ACT_ZOOM_WINDOW then
+                    movi @a0, proto.HANDLE_WINDOW
+                    a1 = proto.REQUEST_TOGGLE_MAX
+                    invoke window.request_state
+                elseif act:32 == proto.MENU_ACT_NEW_WINDOW then
+                    invoke request_new_window
+                elseif act:32 == proto.MENU_ACT_CUSTOM_BASE + 1 then
+                    // Close Tab
+                    addr @a0, term_state
+                    invoke core.close_active_tab
+                    a0 := r0
+                    a1 = 0
+                    a2 = 0
+                    invoke dispatch_outcome
+                else
+                    // Synthesize matching Terminal shortcut KeyEvent into core.on_key (zero duplication!)
+                    a2 = 0
+                    a3 = 0
+                    if act:32 == proto.MENU_ACT_NEW_TAB then
+                        a2 = 0x17
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_CUSTOM_BASE + 3 then
+                        // Split Horizontally (Ctrl+Shift+O)
+                        a2 = 0x12
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_CUSTOM_BASE + 4 then
+                        // Split Vertically (Ctrl+Shift+E)
+                        a2 = 0x08
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_CUSTOM_BASE + 5 then
+                        // Close Pane (Ctrl+Shift+W)
+                        a2 = 0x1A
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_COPY then
+                        a2 = 0x06
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_PASTE then
+                        a2 = 0x19
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_SELECT_ALL then
+                        a2 = 0x04
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_FIND then
+                        a2 = 0x09
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_CUSTOM_BASE + 2 then
+                        a2 = 0x0E
+                        a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                    elseif act:32 == proto.MENU_ACT_ZOOM_IN then
+                        a2 = 0x2E
+                        a3 = devt.MOD_CTRL
+                    elseif act:32 == proto.MENU_ACT_ZOOM_OUT then
+                        a2 = 0x2D
+                        a3 = devt.MOD_CTRL
+                    elseif act:32 == proto.MENU_ACT_ZOOM_RESET then
+                        a2 = 0x27
+                        a3 = devt.MOD_CTRL
+                    end
+                    if a2 ~= 0 then
+                        addr @t0, synth_key_ev
+                        mem32[t0 + proto.KeyEvent.hid_code] = a2:32
+                        t1 = 0
+                        mem32[t0 + proto.KeyEvent.utf32] = t1:32
+                        mem32[t0 + proto.KeyEvent.modifiers] = a3:32
+                        t1 = devt.KEY_DOWN
+                        mem32[t0 + proto.KeyEvent.key_flags] = t1:32
+                        invoke usys.u_clock_monotonic
+                        addr @t0, synth_key_ev
+                        mem64[t0 + proto.KeyEvent.timestamp_ns] = r0
+
+                        addr @a0, term_state
+                        addr @a1, synth_key_ev
+                        addr @a2, key_tx_buf
+                        addr_stack @a3, frame.pout
+                        invoke core.on_key
+
+                        addr_stack @t0, frame.pout
+                        a0:32 = mem32[t0 + core.PointerOutcome.action]
+                        a1:32 = mem32[t0 + core.PointerOutcome.aux]
+                        a2 = 0
+                        invoke dispatch_outcome
+                    end
+                end
+            end
+            ret
+        end
+
+    // handle_prefs_event(buf_ptr, blen, rx_handle) — handles Porygon events on secondary Preferences OS window
+    align 4
+    handle_prefs_event:
+        do
+            let bufp @ abi.s0, blen @ abi.s1, kind @ abi.s2, rxh @ abi.s3, pch @ abi.s4
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pout: u8[core.PointerOutcome.SIZE]), align 16
+                bufp := a0
+                blen := a1
+                rxh := a2
+                addr @t0, rstate
+                pch = mem64[t0 + RuntimeState.prefs_win_ch]
+                if pch == 0 then
+                    goto .done
+                end
+                if blen <u proto.Header.SIZE then
+                    goto .done
+                end
+                kind = mem16[bufp + proto.Header.kind]
+
+                if kind == proto.EVENT_CONFIGURED then
+                    if blen <u proto.ConfigureEvent.SIZE then
+                        goto .done
+                    end
+                    addr @t0, rstate
+                    t1:32 = mem32[bufp + proto.Header.serial]
+                    mem32[t0 + RuntimeState.prefs_cfg_serial] = t1:32
+
+                    a0 := pch
+                    a1:32 = mem32[bufp + proto.Header.serial]
+                    invoke window.ack_configure
+
+                    addr @a0, term_state
+                    a1 := bufp
+                    invoke core.prefs_configure
+
+                    addr @a0, rstate
+                    a0 += RuntimeState.prefs_pool
+                    a1 := pch
+                    a2:32 = mem32[bufp + proto.ConfigureEvent.native_width]
+                    a3:32 = mem32[bufp + proto.ConfigureEvent.native_height]
+                    a4 = 64
+                    a5 = 64
+                    invoke rt.ensure_pool_size
+
+                elseif kind == proto.EVENT_FRAME_SHOWN then
+                    addr @a0, rstate
+                    a0 += RuntimeState.prefs_pool
+                    a1:32 = mem32[bufp + proto.Header.serial]
+                    invoke rt.pool_on_frame_shown_serial
+
+                elseif kind == proto.EVENT_BUFFER_RELEASED then
+                    addr @a0, rstate
+                    a0 += RuntimeState.prefs_pool
+                    invoke rt.retire_old_pool
+
+                elseif kind == proto.EVENT_FOCUS then
+                    a1:32 = mem32[bufp + proto.Header.aux]
+                    addr @a0, term_state
+                    invoke core.prefs_set_focus
+
+                elseif kind == proto.EVENT_POINTER then
+                    if blen <u proto.PointerEvent.SIZE then
+                        goto .done
+                    end
+                    invoke usys.u_clock_monotonic
+                    a2 := r0
+                    addr @a0, term_state
+                    a1 := bufp
+                    addr_stack @a3, frame.pout
+                    invoke core.handle_prefs_window_pointer
+
+                    addr_stack @t0, frame.pout
+                    t1:32 = mem32[t0 + core.PointerOutcome.action]
+                    if t1:32 == core.ACTION_CLOSE_PREFS then
+                        invoke close_prefs_window
+                    elseif t1:32 == core.ACTION_MINIMIZE then
+                        a0 := pch
+                        a1 = proto.REQUEST_MINIMIZE
+                        invoke window.request_state
+                    elseif t1:32 == core.ACTION_BEGIN_MOVE then
+                        a0 := pch
+                        a1:32 = mem32[bufp + proto.PointerEvent.press_serial]
+                        invoke window.begin_move
+                    elseif t1:32 == core.ACTION_RECONFIG_METRICS then
+                        addr @a0, term_state
+                        addr @t0, render_res
+                        a1 = mem64[t0 + core.RenderResources.fonts]
+                        invoke core.recalc_metrics
+                        invoke sync_config_saves
+                        invoke sync_pane_lifecycle
+                    elseif t1:32 ~= core.ACTION_NONE then
+                        invoke sync_config_saves
+                        invoke sync_pane_lifecycle
+                    end
+
+                elseif kind == proto.EVENT_KEY then
+                    if blen <u proto.KeyEvent.SIZE then
+                        goto .done
+                    end
+                    addr @a0, term_state
+                    a1 := bufp
+                    addr_stack @a2, frame.pout
+                    invoke core.handle_prefs_window_key
+
+                    addr_stack @t0, frame.pout
+                    t1:32 = mem32[t0 + core.PointerOutcome.action]
+                    if t1:32 == core.ACTION_CLOSE_PREFS then
+                        invoke close_prefs_window
+                    elseif t1:32 == core.ACTION_CLOSE then
+                        invoke close_prefs_window
+                        movi @a0, proto.HANDLE_WINDOW
+                        invoke window.close
+                        addr @t0, rstate
+                        t1 = 1
+                        mem32[t0 + RuntimeState.should_exit] = t1:32
+                    end
+
+                elseif kind == proto.EVENT_MENU_ACTION then
+                    a0:32 = mem32[bufp + proto.Header.serial]
+                    a1 = 1
+                    invoke dispatch_menu_action
+
+                elseif kind == proto.EVENT_CLOSE_REQUESTED then
+                    invoke close_prefs_window
                 end
             .done:
                 if rxh ~= 0 then
@@ -2572,6 +3165,7 @@ region text, exec, align=16
 
             movi @a0, proto.HANDLE_WINDOW
             invoke window.open
+            movi @a0, proto.HANDLE_WINDOW
             invoke publish_global_menu
 
             // 5. Single-Port Blocking Event Loop (0% Idle CPU)
@@ -2657,7 +3251,7 @@ region text, exec, align=16
             invoke window.receive_event
             t0 = err.ERR_AGAIN
             if r1 == t0 then
-                goto .drain_panes
+                goto .drain_prefs
             end
             if r1 ~= err.OK then
                 goto .exit_now
@@ -2674,6 +3268,37 @@ region text, exec, align=16
             end
             goto .drain_window
 
+        .drain_prefs:
+            addr @t0, rstate
+            a0 = mem64[t0 + RuntimeState.prefs_win_ch]
+            if a0 == 0 then
+                goto .drain_panes
+            end
+            addr @a1, ev_rx_buf
+            movi @a2, ipc.CHAN_MAX_MSG_BYTES
+            addr @a3, rx_handle
+            invoke window.receive_event
+            t0 = err.ERR_AGAIN
+            if r1 == t0 then
+                goto .drain_panes
+            end
+            if r1 ~= err.OK then
+                // Preferences window peer closed -> cleanly tear down only Preferences, keep Terminal alive!
+                invoke close_prefs_window
+                goto .drain_panes
+            end
+            a1 := r0
+            addr @a0, ev_rx_buf
+            addr @t0, rx_handle
+            a2 = mem64[t0]
+            invoke handle_prefs_event
+            addr @t0, rstate
+            t1:32 = mem32[t0 + RuntimeState.should_exit]
+            if t1:32 ~= 0 then
+                goto .exit_now
+            end
+            goto .drain_prefs
+
         .drain_panes:
             // Also non-blockingly drain any newly spawned pane streams so banners appear on frame 0
             ev_idx = 0
@@ -2689,9 +3314,12 @@ region text, exec, align=16
 
             invoke sync_cursor
             invoke flush_frame
+            invoke flush_prefs_frame
             goto .wait_loop
 
         .exit_now:
+            invoke close_prefs_window
+
             ev_idx = 0
             while ev_idx <u core.MAX_PANES do
                 a0 := ev_idx

@@ -109,6 +109,8 @@ export const ACTION_COPY_LAST_OUTPUT: u32 = 13
 export const ACTION_RECONFIG_ZOOM: u32    = 14
 export const ACTION_MINIMIZE: u32         = 15
 export const ACTION_NEW_WINDOW: u32       = 16
+export const ACTION_OPEN_PREFS: u32       = 17
+export const ACTION_CLOSE_PREFS: u32      = 18
 
 // CSD chrome tracking ids
 const CHROME_NONE: u8        = 0
@@ -148,14 +150,14 @@ const MENU_W_PT: i32        = 256
 const MENU_H_FULL_PT: i32   = 330
 const MENU_H_COMPACT_PT: i32 = 282
 
-// Preferences modal sheet layout (logical pt)
-const PREFS_W_PT: i32       = 640
-const PREFS_H_PT: i32       = 460
-const PREFS_SIDE_W_PT: i32  = 138
-const PREFS_HDR_H_PT: i32   = 44
-const PREFS_TAB_PROFILES: u8 = 0
-const PREFS_TAB_PROMPT: u8   = 1
-const PREFS_TAB_BEHAVIOR: u8 = 2
+// Preferences independent OS window layout (logical pt)
+export const PREFS_WIN_W_PT: i32 = 520
+export const PREFS_WIN_H_PT: i32 = 440
+const PREFS_SIDE_W_PT: i32       = 130
+const PREFS_HDR_H_PT: i32        = HEADER_HEIGHT_PT
+const PREFS_TAB_PROFILES: u8     = 0
+const PREFS_TAB_PROMPT: u8       = 1
+const PREFS_TAB_BEHAVIOR: u8     = 2
 
 // USB HID Keyboard Usage IDs (Page 0x07)
 const HID_KEY_A: u32         = 0x04
@@ -188,6 +190,7 @@ const HID_LBRACKET: u32      = 0x2F
 const HID_RBRACKET: u32      = 0x30
 const HID_BACKSLASH: u32     = 0x31
 const HID_COMMA: u32         = 0x36
+const HID_F1: u32            = 0x3A
 const HID_HOME: u32          = 0x4A
 const HID_PAGE_UP: u32       = 0x4B
 const HID_DELETE: u32        = 0x4C
@@ -528,8 +531,20 @@ export struct State
     prompt_cfg:          shcfg.PromptConfig
     prefs_fade:          motion.Tween
     prefs_hover:         i32
+    prefs_log_w:         i32
+    prefs_log_h:         i32
+    prefs_native_w:      i32
+    prefs_native_h:      i32
+    prefs_scale_q16:     u32
+    prefs_focused:       u32
     prefs_open:          u8
     prefs_tab:           u8
+    prefs_dirty:         u8
+    prefs_chrome_hover:  u8
+    prefs_chrome_press:  u8
+    prefs_chrome_inside: u8
+    prefs_cluster_hover: u8
+    info_toast_kind:     u8
     pending_save_term:   u8
     pending_save_shell:  u8
 end
@@ -1833,6 +1848,18 @@ region text
         st.prefs_open = 0
         st.prefs_tab = PREFS_TAB_PROFILES
         st.prefs_hover = -1
+        st.prefs_log_w = PREFS_WIN_W_PT
+        st.prefs_log_h = PREFS_WIN_H_PT
+        st.prefs_native_w = PREFS_WIN_W_PT
+        st.prefs_native_h = PREFS_WIN_H_PT
+        st.prefs_scale_q16 = math.SCALE_ONE as u32
+        st.prefs_focused = 0
+        st.prefs_dirty = 0
+        st.prefs_chrome_hover = CHROME_NONE
+        st.prefs_chrome_press = CHROME_NONE
+        st.prefs_chrome_inside = 0
+        st.prefs_cluster_hover = 0
+        st.info_toast_kind = 0
         st.pending_save_term = 0
         st.pending_save_shell = 0
         st.follow_system_style = 0
@@ -2099,6 +2126,9 @@ region text
             st.dirty_full = 1
             st.dirty_header = 1
         end
+        if st.prefs_open ~= 0 then
+            st.prefs_dirty = 1
+        end
         if st.configured_once == 0 then
             st.accent = cfg.accent
             motion.appear_init(&st.appear, cfg.theme, cfg.accent)
@@ -2176,10 +2206,23 @@ region text
         if next_z > (MAX_ZOOM_PCT as i32) then next_z = MAX_ZOOM_PCT as i32 end
         tab.zoom_pct = next_z as u32
         st.default_zoom_pct = tab.zoom_pct
+        st.info_toast_kind = 0
         st.zoom_overlay_active = 1
         fade_set(&st.zoom_fade, true, 90, now_ns, st.reduce_motion as u32)
         st.dirty_full = 1
         return ACTION_RECONFIG_ZOOM
+    end
+
+    export function show_info_toast(st: *State, kind: u32, now_ns: u64): u32
+        st.info_toast_kind = kind as u8
+        st.zoom_overlay_active = 1
+        fade_set(&st.zoom_fade, true, 90, now_ns, st.reduce_motion as u32)
+        st.dirty_full = 1
+        return ACTION_ARM_TIMER
+    end
+
+    export function close_active_tab(st: *State): u32
+        return close_tab_index(st, st.active_tab)
     end
 
     function switch_tab(st: *State, idx: u32): u32
@@ -3517,17 +3560,10 @@ region text
             return
         end
 
-        // 0b2. Modal Preferences panel grabs keyboard input (Esc or Ctrl+, closes)
-        if st.prefs_open ~= 0 then
-            if hid == HID_ESC or (has_ctrl and (not has_shift) and (not has_alt) and hid == HID_COMMA) then
-                st.prefs_open = 0
-                st.prefs_hover = -1
-                fade_set(&st.prefs_fade, false, 90, ev.timestamp_ns, st.reduce_motion as u32)
-                st.dirty_full = 1
-                out.action = ACTION_REPAINT
-            elseif has_ctrl and (not has_shift) and (not has_alt) and hid == HID_KEY_Q then
-                out.action = ACTION_CLOSE
-            end
+        // 0b2. F1 opens crisp Terminal Help toast
+        if hid == HID_F1 and (not has_ctrl) and (not has_alt) and (not has_shift) then
+            out.action = show_info_toast(st, 2, ev.timestamp_ns)
+            out.aux = (KEY_ZOOM_TIMER << 16) | 4500
             return
         end
 
@@ -3728,11 +3764,8 @@ region text
         if has_ctrl and (not has_shift) and (not has_alt) then
             if hid == HID_COMMA then
                 dismiss_all_popovers(st, ev.timestamp_ns)
-                st.prefs_open = 1
-                st.prefs_hover = -1
-                fade_set(&st.prefs_fade, true, 110, ev.timestamp_ns, st.reduce_motion as u32)
                 st.dirty_full = 1
-                out.action = ACTION_REPAINT
+                out.action = ACTION_OPEN_PREFS
                 return
             elseif hid == HID_KEY_Q then
                 out.action = ACTION_CLOSE
@@ -4224,60 +4257,80 @@ region text
         return 99
     end
 
-    function prefs_rect(st: *const State, out_x: *i32, out_y: *i32, out_w: *i32, out_h: *i32)
-        local pw: i32 = PREFS_W_PT
-        local ph: i32 = PREFS_H_PT
-        if st.log_w - 24 < pw then pw = st.log_w - 24 end
-        if st.log_h - 24 < ph then ph = st.log_h - 24 end
-        if pw < 520 then pw = 520 end
-        if ph < 380 then ph = 380 end
-        local px: i32 = (st.log_w - pw) >> 1
-        local py: i32 = (st.log_h - ph) >> 1
-        if px < 8 then px = 8 end
-        if py < 8 then py = 8 end
-        out_x[0] = px
-        out_y[0] = py
-        out_w[0] = pw
-        out_h[0] = ph
+    function prefs_header_geom(st: *const State, out: *HeaderGeom)
+        local w: i32 = st.prefs_log_w
+        if w < 320 then w = PREFS_WIN_W_PT end
+        local s0: i32 = 12
+        if st.win_ctrl_side ~= 0 then
+            // Right mode: traffic lights at w-64..w-12, Reset Defaults at 12..108
+            s0 = w - 64
+            out.cluster_x0 = w - 67
+            out.cluster_x1 = w - 9
+            out.menu_x = 12
+            out.title_x0 = 116
+            out.title_x1 = w - 74
+        else
+            // Left mode: traffic lights at 12..64, Reset Defaults at w-108..w-12
+            s0 = 12
+            out.cluster_x0 = 9
+            out.cluster_x1 = 67
+            out.menu_x = w - 108
+            out.title_x0 = 74
+            out.title_x1 = w - 116
+        end
+        out.cluster_y0 = 10
+        out.cluster_y1 = 30
+        out.find_x = 0
+        out.split_h_x = 0
+        out.split_v_x = 0
+        out.new_tab_x = 0
+
+        local s1: i32 = s0 + 20
+        local s2: i32 = s0 + 40
+        local ord: u8 = st.win_ctrl_order
+        if ord == 1 then
+            out.min_x = s0; out.max_x = s1; out.close_x = s2
+        elseif ord == 2 then
+            out.close_x = s0; out.max_x = s1; out.min_x = s2
+        elseif ord == 3 then
+            out.max_x = s0; out.min_x = s1; out.close_x = s2
+        elseif ord == 4 then
+            out.min_x = s0; out.close_x = s1; out.max_x = s2
+        elseif ord == 5 then
+            out.max_x = s0; out.close_x = s1; out.min_x = s2
+        else
+            out.close_x = s0; out.min_x = s1; out.max_x = s2
+        end
     end
 
-    function hit_prefs_sheet(st: *const State, lx: i32, ly: i32): i32
-        // Returns:
-        //   -1 = outside card (click dismisses)
-        //   0 = inside card bg
-        //   1 = close `x`, 2 = Reset Defaults
-        //   10..12 = sidebar tabs (Profiles, Prompt, Behavior)
-        //   Profiles tab:
-        //     100..111 = select profile i, 120 = + Duplicate, 121 = - Delete
-        //     130..145 = color scheme swatch i
-        //     150..152 = cursor shape (Block, I-Beam, Underline)
-        //     160..162 = font size (-, %, +)
-        //     170..172 = padding (Compact 6, Normal 10, Roomy 16)
-        //   Prompt tab:
-        //     200..204 = preset pills (Oh My Zsh, Minimal, Classic, Full, Clean)
-        //     210..214 = symbol pills (», ›, $, >, •)
-        //     220..225 = ok_color swatches (6)
-        //     230..232 = err_color swatches (Red, Yellow, Magenta)
-        //     240..245 = path_color swatches (6)
-        //     250..252 = path_style (Short, Tilde, Full)
-        //     260 = show_exit_code toggle, 261 = show_banner toggle
-        //   Behavior tab:
-        //     300..304 = 5 behavior switches
-        if st.prefs_open == 0 then return -1 end
-        local px: i32 = 0; local py: i32 = 0; local pw: i32 = 0; local ph: i32 = 0
-        prefs_rect(st, &px, &py, &pw, &ph)
-        local rx: i32 = lx - px
-        local ry: i32 = ly - py
+    function hit_prefs_header_btn(st: *const State, lx: i32, ly: i32): u8
+        local hg: HeaderGeom
+        prefs_header_geom(st, &hg)
+        if ly >= 11 and ly < 29 then
+            if lx >= hg.close_x - 3 and lx < hg.close_x + 15 then return CHROME_CLOSE end
+            if lx >= hg.min_x - 3 and lx < hg.min_x + 15 then return CHROME_MINIMIZE end
+        end
+        return CHROME_NONE
+    end
+
+    function hit_prefs_window(st: *const State, lx: i32, ly: i32): i32
+        local pw: i32 = st.prefs_log_w
+        local ph: i32 = st.prefs_log_h
+        if pw < 320 then pw = PREFS_WIN_W_PT end
+        if ph < 240 then ph = PREFS_WIN_H_PT end
+        local rx: i32 = lx
+        local ry: i32 = ly
         if rx < 0 or rx >= pw or ry < 0 or ry >= ph then return -1 end
 
-        // Header bar (y = 0..44)
+        // 40pt CSD Header bar (Reset Defaults pill in hg.menu_x .. hg.menu_x + 96)
         if ry < PREFS_HDR_H_PT then
-            if rx >= pw - 36 and rx < pw - 10 and ry >= 9 and ry < 35 then return 1 end
-            if rx >= pw - 144 and rx < pw - 44 and ry >= 10 and ry < 34 then return 2 end
+            local hg: HeaderGeom
+            prefs_header_geom(st, &hg)
+            if rx >= hg.menu_x and rx < hg.menu_x + 96 and ry >= 8 and ry < 32 then return 2 end
             return 0
         end
 
-        // Left sidebar (x = 0..138, y = 44..ph)
+        // Left sidebar (x = 0..PREFS_SIDE_W_PT, y = 40..ph)
         if rx < PREFS_SIDE_W_PT then
             local sy: i32 = ry - PREFS_HDR_H_PT - 10
             if sy >= 0 and sy < 3 * 36 and rx >= 8 and rx < PREFS_SIDE_W_PT - 8 then
@@ -4287,7 +4340,7 @@ region text
             return 0
         end
 
-        // Content area coordinates (cx = 0 .. pw - 138, cy = 0 .. ph - 44)
+        // Content area coordinates (cx = 0 .. pw - PREFS_SIDE_W_PT, cy = 0 .. ph - PREFS_HDR_H_PT)
         local cx: i32 = rx - PREFS_SIDE_W_PT
         local cy: i32 = ry - PREFS_HDR_H_PT
         local cw: i32 = pw - PREFS_SIDE_W_PT
@@ -4401,12 +4454,11 @@ region text
     end
 
     function handle_prefs_click(st: *State, hit: i32, now_ns: u64): u32
-        if hit < 0 or hit == 1 then
-            st.prefs_open = 0
-            st.prefs_hover = -1
-            fade_set(&st.prefs_fade, false, 90, now_ns, st.reduce_motion as u32)
-            st.dirty_full = 1
-            return ACTION_REPAINT
+        if hit == 1 then
+            return ACTION_CLOSE_PREFS
+        end
+        if hit <= 0 then
+            return ACTION_NONE
         end
         if hit == 2 then
             // Reset Defaults (both Terminal profiles/behavior & Shell prompt!)
@@ -4416,12 +4468,13 @@ region text
             st.pending_save_term = 1
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_RECONFIG_METRICS
         end
         if hit >= 10 and hit <= 12 then
             st.prefs_tab = (hit - 10) as u8
             st.prefs_hover = -1
-            st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         end
 
@@ -4433,18 +4486,24 @@ region text
                 st.cfg.follow_system_style = 0
                 apply_active_profile(st)
                 st.pending_save_term = 1
+                st.dirty_full = 1
+                st.prefs_dirty = 1
                 return ACTION_RECONFIG_METRICS
             end
         elseif hit == 120 then
             if tcfg.duplicate_active_profile(&st.cfg) >= 0 then
                 apply_active_profile(st)
                 st.pending_save_term = 1
+                st.dirty_full = 1
+                st.prefs_dirty = 1
                 return ACTION_RECONFIG_METRICS
             end
         elseif hit == 121 then
             if tcfg.delete_active_profile(&st.cfg) then
                 apply_active_profile(st)
                 st.pending_save_term = 1
+                st.dirty_full = 1
+                st.prefs_dirty = 1
                 return ACTION_RECONFIG_METRICS
             end
         elseif hit >= 130 and hit < 146 then
@@ -4455,6 +4514,7 @@ region text
                 tcfg.set_active_profile_scheme(&st.cfg, si)
                 st.pending_save_term = 1
                 st.dirty_full = 1
+                st.prefs_dirty = 1
                 return ACTION_REPAINT
             end
         elseif hit >= 150 and hit <= 152 then
@@ -4466,6 +4526,7 @@ region text
             st.panes[active_pane_idx(st)].decscusr_shape = 0
             st.pending_save_term = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 160 and hit <= 162 then
             local pi: u32 = st.cfg.active_profile
@@ -4481,6 +4542,8 @@ region text
             st.cfg.profiles[pi].font_size_pct = zp
             apply_active_profile(st)
             st.pending_save_term = 1
+            st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_RECONFIG_METRICS
         elseif hit >= 170 and hit <= 172 then
             local pi: u32 = st.cfg.active_profile
@@ -4490,6 +4553,7 @@ region text
             st.cfg.profiles[pi].padding_pt = pp
             st.pending_save_term = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_RECONFIG_METRICS
 
         // Prompt tab (/Settings/shell.toml + live CON_OP_RELOAD_CFG broadcast!)
@@ -4497,16 +4561,19 @@ region text
             shcfg.apply_preset(&st.prompt_cfg, (hit - 200) as u8)
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 210 and hit <= 214 then
             st.prompt_cfg.symbol = (hit - 210) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 220 and hit <= 225 then
             st.prompt_cfg.ok_color = (hit - 220) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 230 and hit <= 232 then
             if hit == 230 then st.prompt_cfg.err_color = shcfg.COL_RED
@@ -4514,53 +4581,211 @@ region text
             else st.prompt_cfg.err_color = shcfg.COL_MAGENTA end
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 240 and hit <= 245 then
             st.prompt_cfg.path_color = (hit - 240) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit >= 250 and hit <= 252 then
             st.prompt_cfg.path_style = (hit - 250) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit == 260 then
             if st.prompt_cfg.show_exit_code ~= 0 then st.prompt_cfg.show_exit_code = 0 else st.prompt_cfg.show_exit_code = 1 end
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
         elseif hit == 261 then
             if st.prompt_cfg.show_banner ~= 0 then st.prompt_cfg.show_banner = 0 else st.prompt_cfg.show_banner = 1 end
             st.pending_save_shell = 1
             st.dirty_full = 1
+            st.prefs_dirty = 1
             return ACTION_REPAINT
 
         // Behavior tab
         elseif hit == 300 then
             if st.cfg.follow_system_style ~= 0 then st.cfg.follow_system_style = 0 else st.cfg.follow_system_style = 1 end
             st.follow_system_style = st.cfg.follow_system_style
-            st.pending_save_term = 1; st.dirty_full = 1; return ACTION_REPAINT
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1; return ACTION_REPAINT
         elseif hit == 301 then
             if st.cfg.dim_unfocused_panes ~= 0 then st.cfg.dim_unfocused_panes = 0 else st.cfg.dim_unfocused_panes = 1 end
-            st.pending_save_term = 1; st.dirty_full = 1; return ACTION_REPAINT
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1; return ACTION_REPAINT
         elseif hit == 302 then
             if st.cfg.natural_copy_paste ~= 0 then st.cfg.natural_copy_paste = 0 else st.cfg.natural_copy_paste = 1 end
             st.natural_copy_paste = st.cfg.natural_copy_paste
-            st.pending_save_term = 1; st.dirty_full = 1; return ACTION_REPAINT
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1; return ACTION_REPAINT
         elseif hit == 303 then
             if st.cfg.unsafe_paste_alert ~= 0 then st.cfg.unsafe_paste_alert = 0 else st.cfg.unsafe_paste_alert = 1 end
             st.unsafe_paste_alert = st.cfg.unsafe_paste_alert
-            st.pending_save_term = 1; st.dirty_full = 1; return ACTION_REPAINT
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1; return ACTION_REPAINT
         elseif hit == 304 then
             local was_vis: bool = tab_bar_visible(st)
             if st.cfg.auto_hide_tab_bar ~= 0 then st.cfg.auto_hide_tab_bar = 0 else st.cfg.auto_hide_tab_bar = 1 end
             st.auto_hide_tab_bar = st.cfg.auto_hide_tab_bar
-            st.pending_save_term = 1; st.dirty_full = 1
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1
             if was_vis ~= tab_bar_visible(st) then return ACTION_RECONFIG_METRICS end
             return ACTION_REPAINT
         end
         return ACTION_NONE
+    end
+
+    export function prefs_configure(st: *State, ev: *const proto.ConfigureEvent)
+        local lw: i32 = ev.width as i32
+        local lh: i32 = ev.height as i32
+        local nw: i32 = ev.native_width as i32
+        local nh: i32 = ev.native_height as i32
+        local sc: u32 = ev.scale_q16
+        if sc < 32768 then sc = math.SCALE_ONE as u32 end
+        if lw < 320 then lw = PREFS_WIN_W_PT end
+        if lh < 240 then lh = PREFS_WIN_H_PT end
+        if nw < 64 then nw = math.scale_q16_min1(lw, sc) end
+        if nh < 64 then nh = math.scale_q16_min1(lh, sc) end
+        st.prefs_log_w = lw
+        st.prefs_log_h = lh
+        st.prefs_native_w = nw
+        st.prefs_native_h = nh
+        st.prefs_scale_q16 = sc
+        st.prefs_dirty = 1
+    end
+
+    export function prefs_set_focus(st: *State, focused: u32)
+        if st.prefs_focused ~= focused then
+            st.prefs_focused = focused
+            if focused == 0 then
+                st.prefs_chrome_press = CHROME_NONE
+                st.prefs_chrome_inside = 0
+                st.prefs_cluster_hover = 0
+            end
+            st.prefs_dirty = 1
+        end
+    end
+
+    export function prefs_has_dirty(st: *const State): u32
+        if st.prefs_dirty ~= 0 then return 1 end
+        return 0
+    end
+
+    export function handle_prefs_window_pointer(st: *State, ev: *const proto.PointerEvent, now_ns: u64, out: *PointerOutcome)
+        local kind: u32 = ev.kind
+        local button: u32 = ev.button
+        out.action = ACTION_NONE
+        out.aux = 0
+        local lx: i32 = ev.x_q8 >> 8
+        local ly: i32 = ev.y_q8 >> 8
+
+        if kind == (proto.POINTER_LEAVE as u32) then
+            if st.prefs_hover ~= -1 or st.prefs_chrome_hover ~= CHROME_NONE or st.prefs_cluster_hover ~= 0 or st.prefs_chrome_inside ~= 0 then
+                st.prefs_hover = -1
+                st.prefs_chrome_hover = CHROME_NONE
+                st.prefs_cluster_hover = 0
+                st.prefs_chrome_inside = 0
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+            end
+            return
+        end
+
+        local hg: HeaderGeom
+        prefs_header_geom(st, &hg)
+        local in_cluster: u8 = 0
+        if lx >= hg.cluster_x0 and lx < hg.cluster_x1 and ly >= hg.cluster_y0 and ly < hg.cluster_y1 then
+            in_cluster = 1
+        end
+        local cbtn: u8 = hit_prefs_header_btn(st, lx, ly)
+
+        if kind == (proto.POINTER_MOVE as u32) or kind == (proto.POINTER_ENTER as u32) then
+            local ph: i32 = hit_prefs_window(st, lx, ly)
+            local ins: u8 = 0
+            if st.prefs_chrome_press ~= CHROME_NONE and cbtn == st.prefs_chrome_press then ins = 1 end
+            if ph ~= st.prefs_hover or cbtn ~= st.prefs_chrome_hover or in_cluster ~= st.prefs_cluster_hover or ins ~= st.prefs_chrome_inside then
+                st.prefs_hover = ph
+                st.prefs_chrome_hover = cbtn
+                st.prefs_cluster_hover = in_cluster
+                st.prefs_chrome_inside = ins
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+            end
+            return
+        end
+
+        if kind == (proto.POINTER_DOWN as u32) and button == 1 then
+            if cbtn ~= CHROME_NONE then
+                st.prefs_chrome_press = cbtn
+                st.prefs_chrome_inside = 1
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+                return
+            end
+            local ph: i32 = hit_prefs_window(st, lx, ly)
+            if ph == 0 and ly >= 0 and ly < PREFS_HDR_H_PT then
+                out.action = ACTION_BEGIN_MOVE
+                return
+            end
+            out.action = handle_prefs_click(st, ph, now_ns)
+            return
+        end
+
+        if kind == (proto.POINTER_UP as u32) and button == 1 then
+            if st.prefs_chrome_press ~= CHROME_NONE then
+                local fired: u8 = CHROME_NONE
+                if cbtn == st.prefs_chrome_press then fired = cbtn end
+                st.prefs_chrome_press = CHROME_NONE
+                st.prefs_chrome_inside = 0
+                st.prefs_dirty = 1
+                if fired == CHROME_CLOSE then
+                    out.action = ACTION_CLOSE_PREFS
+                elseif fired == CHROME_MINIMIZE then
+                    out.action = ACTION_MINIMIZE
+                else
+                    out.action = ACTION_REPAINT
+                end
+                return
+            end
+        end
+    end
+
+    export function handle_prefs_window_key(st: *State, ev: *const proto.KeyEvent, out: *PointerOutcome)
+        out.action = ACTION_NONE
+        out.aux = 0
+        if (ev.key_flags & (devt.KEY_DOWN as u32)) == 0 then return end
+        local hid: u32 = ev.hid_code
+        local mods: u32 = ev.modifiers
+        local has_ctrl: bool = (mods & (devt.MOD_CTRL as u32)) ~= 0
+        local has_shift: bool = (mods & (devt.MOD_SHIFT as u32)) ~= 0
+        local has_alt: bool = (mods & (devt.MOD_ALT as u32)) ~= 0
+
+        if hid == HID_ESC then
+            out.action = ACTION_CLOSE_PREFS
+            return
+        end
+        if has_ctrl and (not has_shift) and (not has_alt) then
+            if hid == HID_KEY_Q then
+                out.action = ACTION_CLOSE
+            elseif hid == HID_KEY_W or hid == HID_COMMA then
+                out.action = ACTION_CLOSE_PREFS
+            elseif hid == HID_KEY_1 then
+                st.prefs_tab = PREFS_TAB_PROFILES
+                st.prefs_hover = -1
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+            elseif hid == HID_KEY_1 + 1 then
+                st.prefs_tab = PREFS_TAB_PROMPT
+                st.prefs_hover = -1
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+            elseif hid == HID_KEY_1 + 2 then
+                st.prefs_tab = PREFS_TAB_BEHAVIOR
+                st.prefs_hover = -1
+                st.prefs_dirty = 1
+                out.action = ACTION_REPAINT
+            end
+        end
     end
 
     function ctx_menu_height(): i32
@@ -4837,23 +5062,6 @@ region text
                     set_pane_scroll_jump(tab, 0)
                     out.action = ACTION_COMMIT_PASTE
                 end
-            end
-            return
-        end
-
-        // 0b. Modal Preferences panel grabs all pointer input
-        if st.prefs_open ~= 0 then
-            st.desired_cursor = proto.CURSOR_DEFAULT as u32
-            if kind == (proto.POINTER_MOVE as u32) or kind == (proto.POINTER_ENTER as u32) then
-                local ph: i32 = hit_prefs_sheet(st, lx, ly)
-                if ph ~= st.prefs_hover then
-                    st.prefs_hover = ph
-                    st.dirty_full = 1
-                    out.action = ACTION_REPAINT
-                end
-            elseif kind == (proto.POINTER_DOWN as u32) and button == 1 then
-                local ph: i32 = hit_prefs_sheet(st, lx, ly)
-                out.action = handle_prefs_click(st, ph, now_ns)
             end
             return
         end
@@ -5227,11 +5435,8 @@ region text
                         return
                     elseif mhit == 21 then
                         dismiss_all_popovers(st, now_ns)
-                        st.prefs_open = 1
-                        st.prefs_hover = -1
-                        fade_set(&st.prefs_fade, true, 110, now_ns, st.reduce_motion as u32)
                         st.dirty_full = 1
-                        out.action = ACTION_REPAINT
+                        out.action = ACTION_OPEN_PREFS
                         return
                     elseif mhit == 22 then
                         dismiss_all_popovers(st, now_ns)
@@ -6875,10 +7080,17 @@ region text
         local alpha_u8: u32 = motion.tween_alpha_u8(&st.zoom_fade)
         if alpha_u8 == 0 then return end
         local sc: u32 = st.scale_q16
-        local zbuf: [24]u8
-        local zlen: u32 = append_str(&zbuf[0], 0, 23, "Zoom: ", 6)
-        zlen = append_u32(&zbuf[0], zlen, 23, st.tabs[st.active_tab].zoom_pct)
-        zlen = append_str(&zbuf[0], zlen, 23, "%", 1)
+        local zbuf: [80]u8
+        local zlen: u32 = 0
+        if st.info_toast_kind == 1 then
+            zlen = append_str(&zbuf[0], 0, 79, "Terminal  |  Ruby / Emerald Native VT500", 40)
+        elseif st.info_toast_kind == 2 then
+            zlen = append_str(&zbuf[0], 0, 79, "Shortcuts: Ctrl+Shift+T Tab | O/E Split | F Find | Ctrl+, Prefs", 63)
+        else
+            zlen = append_str(&zbuf[0], 0, 79, "Zoom: ", 6)
+            zlen = append_u32(&zbuf[0], zlen, 79, st.tabs[st.active_tab].zoom_pct)
+            zlen = append_str(&zbuf[0], zlen, 79, "%", 1)
+        end
 
         local ppem: u32 = chrome_ppem(st, 12)
         local pill_w: i32 = math.scale_q16_min1(96, sc)
@@ -7575,7 +7787,7 @@ region text
             if is_a then lp.fg = on_acc; lp.face = font.FACE_SANS_SEMIBOLD as u32 end
             blit.set_clip(surf_dst, pfr.x, pfr.y, pfr.x + pfr.w, pfr.y + pfr.h)
             draw_label(surf_dst, res, &lp, &st.cfg.profiles[i as u32].name[0], st.cfg.profiles[i as u32].name_len as u64)
-            blit.set_clip(surf_dst, 0, 0, st.native_w, st.native_h)
+            blit.set_clip(surf_dst, 0, 0, surf_dst.width as i32, surf_dst.height as i32)
             i += 1
         end
         // Duplicate `+` and Delete `-`
@@ -8003,90 +8215,170 @@ region text
         draw_label(surf_dst, res, &lf, "Saved live to /Settings/Terminal/config.toml & /Settings/shell.toml", 67)
     end
 
-    function paint_prefs_sheet(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
-        local alpha_u8: u32 = motion.tween_alpha_u8(&st.prefs_fade)
-        if alpha_u8 == 0 then return end
+    function draw_prefs_traffic_light(st: *const State, surf_dst: *blit.BlitSurface, x_pt: i32, btn_id: u8, light: bool, enabled: bool)
         local sc: u32 = st.scale_q16
+        local dot_sz: i32 = math.scale_q16_min1(12, sc)
+        local hh: i32 = math.scale_q16_min1(PREFS_HDR_H_PT, sc)
+        local x: i32 = math.scale_q16(x_pt, sc)
+        local y: i32 = (hh - dot_sz) >> 1
+        local active: bool = enabled and (st.prefs_focused ~= 0 or st.prefs_cluster_hover ~= 0)
+        local pressed: bool = enabled and (st.prefs_chrome_press == btn_id and st.prefs_chrome_inside ~= 0)
+
+        local fill_col: u32 = 0xFF5A5D62
+        local rim_col: u32 = 0xFF45484C
+        local glyph_col: u32 = 0
+
+        if not active then
+            if light then
+                fill_col = 0xFFDCDDE0
+                rim_col = 0xFFBEBFC2
+            end
+        elseif btn_id == CHROME_CLOSE then
+            glyph_col = 0xDA4D0000
+            if pressed then
+                fill_col = 0xFFBF4741; rim_col = 0xFF9E3631
+            else
+                fill_col = 0xFFFF5F57
+                if light then rim_col = 0xFFE0443E else rim_col = 0xFFD1433C end
+            end
+        elseif btn_id == CHROME_MINIMIZE then
+            glyph_col = 0xDA5C3D00
+            if pressed then
+                fill_col = 0xFFBF8D22; rim_col = 0xFF9E7219
+            else
+                fill_col = 0xFFFEBC2E
+                if light then rim_col = 0xFFDEA123 else rim_col = 0xFFC9901E end
+            end
+        end
+
+        local dot: surf.RoundedBoxSpec = {
+            x = x, y = y, width = dot_sz, height = dot_sz,
+            radius_px = dot_sz >> 1, _pad = 0,
+            fill_top = fill_col, fill_bottom = fill_col,
+            border_color = rim_col, highlight_color = 0,
+        }
+        surf.draw_bordered_box(surf_dst, &dot)
+
+        if (not enabled) or st.prefs_cluster_hover == 0 or glyph_col == 0 then
+            return
+        end
+        local gkind: u32 = surf.TRAFFIC_GLYPH_MINIMIZE
+        if btn_id == CHROME_CLOSE then gkind = surf.TRAFFIC_GLYPH_CLOSE end
+        surf.draw_traffic_light_glyph(surf_dst, x, y, dot_sz, gkind, glyph_col)
+    end
+
+    export function paint_prefs_window(st: *State, surf_dst: *blit.BlitSurface, res: *const RenderResources)
+        local scm: SchemeColors
+        resolve_scheme(st, &scm)
+
+        local saved_scale: u32 = st.scale_q16
+        local sc: u32 = st.prefs_scale_q16
+        if sc < 32768 then sc = math.SCALE_ONE as u32 end
+        st.scale_q16 = sc
+
         local light: bool = (scm.is_light ~= 0)
-
-        // Modal backdrop scrim
-        fill_linear_rect(surf_dst, 0, 0, st.native_w, st.native_h, color.scale_alpha(0x78000000, alpha_u8))
-
-        local px_pt: i32 = 0; local py_pt: i32 = 0; local pw_pt: i32 = 0; local ph_pt: i32 = 0
-        prefs_rect(st, &px_pt, &py_pt, &pw_pt, &ph_pt)
-        local slide_px: i32 = math.scale_q16(motion.lerp_i32(8, 0, st.prefs_fade.val_q16), sc)
-        local x: i32 = math.scale_q16(px_pt, sc)
-        local y: i32 = math.scale_q16(py_pt, sc) + slide_px
-        local w: i32 = math.scale_q16_min1(pw_pt, sc)
-        local h: i32 = math.scale_q16_min1(ph_pt, sc)
+        local nw: i32 = surf_dst.width as i32
+        local nh: i32 = surf_dst.height as i32
+        local pw_pt: i32 = st.prefs_log_w
+        local ph_pt: i32 = st.prefs_log_h
+        if pw_pt < 320 then pw_pt = PREFS_WIN_W_PT end
+        if ph_pt < 240 then ph_pt = PREFS_WIN_H_PT end
         local hdr_h: i32 = math.scale_q16_min1(PREFS_HDR_H_PT, sc)
         local side_w: i32 = math.scale_q16_min1(PREFS_SIDE_W_PT, sc)
         local border_h: i32 = math.scale_q16_min1(1, sc)
 
-        local pfr: FrameRect = { x = x, y = y, w = w, h = h }
-        draw_popover_frame(surf_dst, &pfr, sc, scm, true, alpha_u8)
+        // 1. Solid opaque window backdrop + subtle sidebar tint
+        local win_bg: u32 = scm.pop_bg | 0xFF000000
+        blit.fill_rect(surf_dst, 0, 0, nw, nh, win_bg)
+        local side_bg: u32 = 0xFF26282D
+        if light then side_bg = 0xFFECEEF2 end
+        blit.fill_rect(surf_dst, 0, hdr_h, side_w, nh - hdr_h, side_bg)
 
-        local sep_col: u32 = color.scale_alpha(scm.tab_sep, alpha_u8)
-        local fg_main: u32 = color.scale_alpha(scm.pop_fg, alpha_u8)
-        local fg_dim: u32 = color.scale_alpha(scm.pop_dim, alpha_u8)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local on_acc: u32 = color.scale_alpha(color.contrast_ink(acc500), alpha_u8)
-
-        // Header bar: Title + Reset Defaults + Close `x`
-        fill_linear_rect(surf_dst, x + border_h, y + hdr_h - border_h, w - border_h * 2, border_h, sep_col)
-        local lt: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = chrome_ppem(st, 14),
-            x = x + math.scale_q16(16, sc), y = y, w = math.scale_q16(200, sc), h = hdr_h, fg = fg_main, align = 0,
+        // 2. 40pt Pure-CSD HeaderBar (traffic lights + truly full-bar centered title + Reset Defaults)
+        local hbox: surf.RoundedBoxSpec = {
+            width = nw, height = hdr_h,
+            fill_top = scm.hb_top, fill_bottom = scm.hb_bot,
+            highlight_color = scm.hb_hi, ..0,
         }
-        draw_label(surf_dst, res, &lt, "Preferences", 11)
+        surf.draw_bordered_box(surf_dst, &hbox)
+        if hdr_h > border_h then
+            fill_linear_rect(surf_dst, 0, hdr_h - border_h, nw, border_h, scm.hb_border)
+        end
+
+        local hg: HeaderGeom
+        prefs_header_geom(st, &hg)
+        draw_prefs_traffic_light(st, surf_dst, hg.close_x, CHROME_CLOSE, light, true)
+        draw_prefs_traffic_light(st, surf_dst, hg.min_x, CHROME_MINIMIZE, light, true)
+        draw_prefs_traffic_light(st, surf_dst, hg.max_x, CHROME_MAXIMIZE, light, false)
 
         // Reset Defaults subtle pill
         local rst_fr: FrameRect = {
-            x = x + math.scale_q16(pw_pt - 144, sc), y = y + math.scale_q16(10, sc),
+            x = math.scale_q16(hg.menu_x, sc), y = math.scale_q16(8, sc),
             w = math.scale_q16_min1(96, sc), h = math.scale_q16_min1(24, sc),
         }
-        local rfl: u32 = alpha_u8 << 8
+        local rfl: u32 = 255 << 8
         if st.prefs_hover == 2 then rfl |= 2 end
-        draw_prefs_seg_btn(st, surf_dst, &rst_fr, scm, rfl)
-        local lr: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 10), x = rst_fr.x, y = rst_fr.y, w = rst_fr.w, h = rst_fr.h, fg = fg_dim, align = 1 }
-        if st.prefs_hover == 2 then lr.fg = fg_main end
+        draw_prefs_seg_btn(st, surf_dst, &rst_fr, &scm, rfl)
+        local lr: LabelSpec = {
+            face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 10),
+            x = rst_fr.x, y = rst_fr.y, w = rst_fr.w, h = rst_fr.h,
+            fg = scm.pop_dim, align = 1,
+        }
+        if st.prefs_hover == 2 then lr.fg = scm.pop_fg end
         draw_label(surf_dst, res, &lr, "Reset Defaults", 14)
 
-        // Close button
-        local cl_sz: i32 = math.scale_q16_min1(24, sc)
-        local cl_x: i32 = x + math.scale_q16(pw_pt - 35, sc)
-        local cl_y: i32 = y + math.scale_q16(10, sc)
-        if st.prefs_hover == 1 then draw_circle_btn_bg(surf_dst, cl_x, cl_y, cl_sz, false, light) end
-        local cl_ico: i32 = math.scale_q16_min1(12, sc)
-        local cib: IconBox = { x = cl_x + ((cl_sz - cl_ico) >> 1), y = cl_y + ((cl_sz - cl_ico) >> 1), size = cl_ico, tint = fg_dim }
-        if st.prefs_hover == 1 then cib.tint = fg_main end
-        if not draw_icon(surf_dst, res, "window-close-symbolic", 21, &cib) then
-            local lx_b: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 12), x = cl_x, y = cl_y, w = cl_sz, h = cl_sz, fg = cib.tint, align = 1 }
-            draw_label(surf_dst, res, &lx_b, "x", 1)
+        // True full-bar centered "Terminal Preferences" title clamped to [title_x0, title_x1]
+        if (res.fonts as u64) ~= 0 then
+            local min_x: i32 = math.scale_q16(hg.title_x0, sc)
+            local right_limit: i32 = math.scale_q16(hg.title_x1, sc)
+            if right_limit > min_x then
+                local ppem_t: u32 = chrome_ppem(st, 13)
+                local dp_m: font.DrawParams = {
+                    face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem_t,
+                    fg_argb = scm.hb_fg, ..0,
+                }
+                local tw_q6: i32 = font.measure_text(res.fonts, &dp_m, "Terminal Preferences", 20)
+                local tw: i32 = (tw_q6 + 63) >> 6
+                local ideal_x: i32 = (nw - tw) >> 1
+                if ideal_x < min_x then ideal_x = min_x end
+                if ideal_x + tw > right_limit then ideal_x = right_limit - tw end
+                if ideal_x < min_x then ideal_x = min_x end
+
+                blit.set_clip(surf_dst, min_x, 0, right_limit, hdr_h)
+                local lt: LabelSpec = {
+                    face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem_t,
+                    x = ideal_x, y = 0, w = right_limit - ideal_x, h = hdr_h,
+                    fg = scm.hb_fg, align = 0,
+                }
+                draw_label(surf_dst, res, &lt, "Terminal Preferences", 20)
+                blit.set_clip(surf_dst, 0, 0, nw, nh)
+            end
         end
 
-        // Sidebar divider + 3 clean nav tabs (Profiles | Prompt | Behavior)
-        fill_linear_rect(surf_dst, x + side_w, y + hdr_h, border_h, h - hdr_h - border_h, sep_col)
+        // 3. Sidebar divider + 3 clean nav tabs (Profiles | Prompt | Behavior)
+        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
+        local on_acc: u32 = color.contrast_ink(acc500)
+        fill_linear_rect(surf_dst, side_w, hdr_h, border_h, nh - hdr_h, scm.tab_sep)
         local ti: i32 = 0
         while ti < 3 do
-            local ny: i32 = y + hdr_h + math.scale_q16(10 + ti * 36, sc)
-            local nh: i32 = math.scale_q16_min1(32, sc)
-            local nx: i32 = x + math.scale_q16(8, sc)
-            local nw: i32 = side_w - math.scale_q16(16, sc)
+            local ny: i32 = hdr_h + math.scale_q16(10 + ti * 36, sc)
+            local nh_btn: i32 = math.scale_q16_min1(32, sc)
+            local nx: i32 = math.scale_q16(8, sc)
+            local nw_btn: i32 = side_w - math.scale_q16(16, sc)
             local is_cur: bool = (st.prefs_tab == (ti as u8))
             if is_cur or st.prefs_hover == 10 + ti then
-                local nbg: u32 = color.scale_alpha(scm.tab_hov_bg, alpha_u8)
-                if is_cur then nbg = color.scale_alpha(acc500, alpha_u8) end
+                local nbg: u32 = scm.tab_hov_bg
+                if is_cur then nbg = acc500 end
                 local nbox: surf.RoundedBoxSpec = {
-                    x = nx, y = ny, width = nw, height = nh, radius_px = math.scale_q16_min1(6, sc),
+                    x = nx, y = ny, width = nw_btn, height = nh_btn, radius_px = math.scale_q16_min1(6, sc),
                     fill_top = nbg, fill_bottom = nbg, ..0,
                 }
                 surf.draw_rounded_box(surf_dst, &nbox)
             end
             local ln: LabelSpec = {
                 face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 12),
-                x = nx + math.scale_q16(12, sc), y = ny, w = nw - math.scale_q16(16, sc), h = nh,
-                fg = fg_main, align = 0,
+                x = nx + math.scale_q16(12, sc), y = ny, w = nw_btn - math.scale_q16(16, sc), h = nh_btn,
+                fg = scm.pop_fg, align = 0,
             }
             if is_cur then ln.fg = on_acc; ln.face = font.FACE_SANS_SEMIBOLD as u32 end
             if ti == 0 then draw_label(surf_dst, res, &ln, "Profiles", 8)
@@ -8095,15 +8387,18 @@ region text
             ti += 1
         end
 
-        // Active Tab Content (content.x/y in native px, content.w/h in logical pt)
-        local cfr: FrameRect = { x = x + side_w, y = y + hdr_h, w = pw_pt - PREFS_SIDE_W_PT, h = ph_pt - PREFS_HDR_H_PT }
+        // 4. Active Tab Content (content.x/y in native px, content.w/h in logical pt)
+        local cfr: FrameRect = { x = side_w, y = hdr_h, w = pw_pt - PREFS_SIDE_W_PT, h = ph_pt - PREFS_HDR_H_PT }
         if st.prefs_tab == PREFS_TAB_PROFILES then
-            paint_prefs_profiles_tab(st, surf_dst, res, scm, &cfr, alpha_u8)
+            paint_prefs_profiles_tab(st, surf_dst, res, &scm, &cfr, 255)
         elseif st.prefs_tab == PREFS_TAB_PROMPT then
-            paint_prefs_prompt_tab(st, surf_dst, res, scm, &cfr, alpha_u8)
+            paint_prefs_prompt_tab(st, surf_dst, res, &scm, &cfr, 255)
         else
-            paint_prefs_behavior_tab(st, surf_dst, res, scm, &cfr, alpha_u8)
+            paint_prefs_behavior_tab(st, surf_dst, res, &scm, &cfr, 255)
         end
+
+        st.scale_q16 = saved_scale
+        st.prefs_dirty = 0
     end
 
     function paint_unsafe_paste_dialog(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
@@ -8443,10 +8738,10 @@ region text
             return 1
         end
         local ap: *const PaneState = &st.panes[active_pane_idx(st)]
-        if st.dirty_full ~= 0 or ap.dirty_full ~= 0 or st.ctx_open ~= 0 or st.menu_open ~= 0 or st.tab_ctx_open ~= 0 or st.closed_menu_open ~= 0 or st.paste_dialog_open ~= 0 or st.prefs_open ~= 0 or st.zoom_overlay_active ~= 0 then
+        if st.dirty_full ~= 0 or ap.dirty_full ~= 0 or st.ctx_open ~= 0 or st.menu_open ~= 0 or st.tab_ctx_open ~= 0 or st.closed_menu_open ~= 0 or st.paste_dialog_open ~= 0 or st.zoom_overlay_active ~= 0 then
             return 1
         end
-        if st.ctx_fade.val_q16 ~= 0 or st.tab_ctx_fade.val_q16 ~= 0 or st.menu_fade.val_q16 ~= 0 or st.closed_menu_fade.val_q16 ~= 0 or st.paste_fade.val_q16 ~= 0 or st.prefs_fade.val_q16 ~= 0 or st.zoom_fade.val_q16 ~= 0 then
+        if st.ctx_fade.val_q16 ~= 0 or st.tab_ctx_fade.val_q16 ~= 0 or st.menu_fade.val_q16 ~= 0 or st.closed_menu_fade.val_q16 ~= 0 or st.paste_fade.val_q16 ~= 0 or st.zoom_fade.val_q16 ~= 0 then
             return 1
         end
         if ap.scroll_anim.active ~= 0 or (ap.scroll_anim.pos_q8 & 255) ~= 0 or st.appear.active ~= 0 then
@@ -8499,7 +8794,6 @@ region text
             paint_tab_ctx_menu(st, surf_dst, res, &scm)
             paint_closed_menu(st, surf_dst, res, &scm)
             paint_theme_menu(st, surf_dst, res, &scm)
-            paint_prefs_sheet(st, surf_dst, res, &scm)
             paint_unsafe_paste_dialog(st, surf_dst, res, &scm)
             st.dirty_full = 0
             st.dirty_header = 0
