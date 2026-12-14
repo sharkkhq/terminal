@@ -1,0 +1,642 @@
+// user/apps/terminal/config.hydro — TOML-Backed Terminal Profiles & Color Schemes Toolkit
+// Manages `/Settings/Terminal/config.toml` via `std/toml.asm`:
+//   - 8 curated built-in color schemes + up to 8 custom user `[[schemes]]`
+//   - Up to 12 customizable `[[profiles]]` (color scheme, cursor shape, font size %, padding pt)
+//   - Global behavior flags (follow_system_style, dim_unfocused_panes, natural_copy_paste,
+//     unsafe_paste_alert, auto_hide_tab_bar)
+
+import "std/toml.asm" as toml
+
+export const MAX_PROFILES: u32         = 12
+export const BUILTIN_SCHEME_COUNT: u32 = 8
+export const MAX_SCHEMES: u32          = 16
+
+export const CURSOR_BLOCK: u8          = 0
+export const CURSOR_IBEAM: u8          = 1
+export const CURSOR_UNDERLINE: u8      = 2
+
+export struct ColorSchemeDef
+    name_len:  u8
+    label_len: u8
+    is_light:  u8
+    is_custom: u8
+    name:      [24]u8
+    label:     [24]u8
+    bg:        u32
+    fg:        u32
+    cursor:    u32
+    ansi:      [16]u32
+end
+
+export struct ProfileDef
+    name_len:      u8
+    scheme_len:    u8
+    cursor_shape:  u8
+    padding_pt:    u8
+    font_size_pct: u32
+    name:          [24]u8
+    scheme:        [24]u8
+end
+
+export struct TerminalConfig
+    active_profile:      u32
+    profile_count:       u32
+    scheme_count:        u32
+    follow_system_style: u8
+    natural_copy_paste:  u8
+    unsafe_paste_alert:  u8
+    auto_hide_tab_bar:   u8
+    dim_unfocused_panes: u8
+    _pad0:               u8
+    _pad1:               u8
+    _pad2:               u8
+    profiles:            [12]ProfileDef
+    schemes:             [16]ColorSchemeDef
+end
+
+const SEC_ROOT: u32    = 0
+const SEC_PROFILE: u32 = 1
+const SEC_SCHEME: u32  = 2
+
+region text
+    function append_bytes(dst: *u8, pos: u32, cap: u32, src: *const u8, slen: u32): u32
+        local p: u32 = pos
+        local i: u32 = 0
+        while i < slen and p < cap do
+            dst[p] = src[i]
+            p += 1
+            i += 1
+        end
+        return p
+    end
+
+    function append_u32(dst: *u8, pos: u32, cap: u32, v: u32): u32
+        local rev: [12]u8
+        local n: u32 = 0
+        local x: u32 = v
+        if x == 0 then
+            rev[0] = '0' as u8
+            n = 1
+        else
+            while x > 0 and n < 12 do
+                rev[n] = (('0' as u32) + (x % 10)) as u8
+                x = x / 10
+                n += 1
+            end
+        end
+        local p: u32 = pos
+        while n > 0 and p < cap do
+            n -= 1
+            dst[p] = rev[n]
+            p += 1
+        end
+        return p
+    end
+
+    function append_hex_rgb(dst: *u8, pos: u32, cap: u32, argb: u32): u32
+        local hex: *const u8 = "0123456789ABCDEF"
+        local p: u32 = pos
+        if p < cap then dst[p] = '#' as u8; p += 1 end
+        local sh: i32 = 20
+        while sh >= 0 and p < cap do
+            local nib: u32 = (argb >> (sh as u32)) & 0xF
+            dst[p] = hex[nib]
+            p += 1
+            sh -= 4
+        end
+        return p
+    end
+
+    function append_bool(dst: *u8, pos: u32, cap: u32, v: u8): u32
+        if v ~= 0 then return append_bytes(dst, pos, cap, "true\n", 5) end
+        return append_bytes(dst, pos, cap, "false\n", 6)
+    end
+
+    function lower_b(ch: u8): u8
+        if ch >= ('A' as u8) and ch <= ('Z' as u8) then
+            return ch + 32
+        end
+        return ch
+    end
+
+    function str_eq_ci(a: *const u8, alen: u32, b: *const u8, blen: u32): bool
+        if alen ~= blen then return false end
+        local i: u32 = 0
+        while i < alen do
+            if lower_b(a[i]) ~= lower_b(b[i]) then return false end
+            i += 1
+        end
+        return true
+    end
+
+    function copy_str(dst: *u8, cap: u32, src: *const u8, slen: u32): u8
+        local n: u32 = slen
+        if n + 1 > cap then n = cap - 1 end
+        local i: u32 = 0
+        while i < n do
+            dst[i] = src[i]
+            i += 1
+        end
+        dst[n] = 0
+        return n as u8
+    end
+
+    function hex_nib(ch: u8): i32
+        if ch >= ('0' as u8) and ch <= ('9' as u8) then return (ch - ('0' as u8)) as i32 end
+        if ch >= ('a' as u8) and ch <= ('f' as u8) then return ((ch - ('a' as u8)) + 10) as i32 end
+        if ch >= ('A' as u8) and ch <= ('F' as u8) then return ((ch - ('A' as u8)) + 10) as i32 end
+        return -1
+    end
+
+    function parse_hex_color(s: *const u8, slen: u32, fallback: u32): u32
+        local p: u32 = 0
+        if slen >= 1 and s[0] == ('#' as u8) then p = 1 end
+        if slen - p ~= 6 then return fallback end
+        local v: u32 = 0xFF000000
+        local i: u32 = 0
+        while i < 6 do
+            local nib: i32 = hex_nib(s[p + i])
+            if nib < 0 then return fallback end
+            v |= ((nib as u32) << (20 - i * 4))
+            i += 1
+        end
+        return v
+    end
+
+    export function copy_profile(dst: *ProfileDef, src: *const ProfileDef)
+        dst.name_len = src.name_len
+        dst.scheme_len = src.scheme_len
+        dst.cursor_shape = src.cursor_shape
+        dst.padding_pt = src.padding_pt
+        dst.font_size_pct = src.font_size_pct
+        local i: u32 = 0
+        while i < 24 do
+            dst.name[i] = src.name[i]
+            dst.scheme[i] = src.scheme[i]
+            i += 1
+        end
+    end
+
+    function set_ansi_pair(s: *ColorSchemeDef, idx: u32, normal: u32, bright: u32)
+        s.ansi[idx] = normal
+        s.ansi[idx + 8] = bright
+    end
+
+    function seed_builtin_schemes(cfg: *TerminalConfig)
+        // 0: Elementary Dark (vibrant modern dark)
+        local s0: *ColorSchemeDef = &cfg.schemes[0]
+        s0.name_len = copy_str(&s0.name[0], 24, "elementary-dark", 15)
+        s0.label_len = copy_str(&s0.label[0], 24, "Elementary Dark", 15)
+        s0.is_light = 0; s0.is_custom = 0
+        s0.bg = 0xFF2E2E2E; s0.fg = 0xFFF2F2F2; s0.cursor = 0xFF839496
+        set_ansi_pair(s0, 0, 0xFF1F1F1F, 0xFF666666)
+        set_ansi_pair(s0, 1, 0xFFED5353, 0xFFFF7B7B)
+        set_ansi_pair(s0, 2, 0xFF68B723, 0xFF9BDB4D)
+        set_ansi_pair(s0, 3, 0xFFF9C440, 0xFFFFE16B)
+        set_ansi_pair(s0, 4, 0xFF3689E6, 0xFF64BAFF)
+        set_ansi_pair(s0, 5, 0xFFA56DE2, 0xFFCD9EF7)
+        set_ansi_pair(s0, 6, 0xFF2AA198, 0xFF4ADBC8)
+        set_ansi_pair(s0, 7, 0xFFD4D4D4, 0xFFFFFFFF)
+
+        // 1: High Contrast (crisp pure white light)
+        local s1: *ColorSchemeDef = &cfg.schemes[1]
+        s1.name_len = copy_str(&s1.name[0], 24, "high-contrast", 13)
+        s1.label_len = copy_str(&s1.label[0], 24, "High Contrast", 13)
+        s1.is_light = 1; s1.is_custom = 0
+        s1.bg = 0xFFFFFFFF; s1.fg = 0xFF262626; s1.cursor = 0xFF262626
+        set_ansi_pair(s1, 0, 0xFF1A1A1A, 0xFF666666)
+        set_ansi_pair(s1, 1, 0xFFC6262E, 0xFFED5353)
+        set_ansi_pair(s1, 2, 0xFF3A9104, 0xFF68B723)
+        set_ansi_pair(s1, 3, 0xFFAD5F00, 0xFFD48E15)
+        set_ansi_pair(s1, 4, 0xFF0D52BF, 0xFF3689E6)
+        set_ansi_pair(s1, 5, 0xFF7239B3, 0xFFA56DE2)
+        set_ansi_pair(s1, 6, 0xFF0E7C7B, 0xFF2AA198)
+        set_ansi_pair(s1, 7, 0xFF4D4D4D, 0xFF1A1A1A)
+
+        // 2: Solarized Light
+        local s2: *ColorSchemeDef = &cfg.schemes[2]
+        s2.name_len = copy_str(&s2.name[0], 24, "solarized-light", 15)
+        s2.label_len = copy_str(&s2.label[0], 24, "Solarized Light", 15)
+        s2.is_light = 1; s2.is_custom = 0
+        s2.bg = 0xFFFDF6E3; s2.fg = 0xFF586E75; s2.cursor = 0xFF586E75
+        set_ansi_pair(s2, 0, 0xFF073642, 0xFF002B36)
+        set_ansi_pair(s2, 1, 0xFFDC322F, 0xFFCB4B16)
+        set_ansi_pair(s2, 2, 0xFF859900, 0xFF586E75)
+        set_ansi_pair(s2, 3, 0xFFB58900, 0xFF657B83)
+        set_ansi_pair(s2, 4, 0xFF268BD2, 0xFF268BD2)
+        set_ansi_pair(s2, 5, 0xFFD33682, 0xFF6C71C4)
+        set_ansi_pair(s2, 6, 0xFF2AA198, 0xFF2AA198)
+        set_ansi_pair(s2, 7, 0xFFEEE8D5, 0xFF073642)
+
+        // 3: Solarized Dark
+        local s3: *ColorSchemeDef = &cfg.schemes[3]
+        s3.name_len = copy_str(&s3.name[0], 24, "solarized-dark", 14)
+        s3.label_len = copy_str(&s3.label[0], 24, "Solarized Dark", 14)
+        s3.is_light = 0; s3.is_custom = 0
+        s3.bg = 0xFF002B36; s3.fg = 0xFF93A1A1; s3.cursor = 0xFF93A1A1
+        set_ansi_pair(s3, 0, 0xFF073642, 0xFF586E75)
+        set_ansi_pair(s3, 1, 0xFFDC322F, 0xFFCB4B16)
+        set_ansi_pair(s3, 2, 0xFF859900, 0xFF9BDB4D)
+        set_ansi_pair(s3, 3, 0xFFB58900, 0xFFF9C440)
+        set_ansi_pair(s3, 4, 0xFF268BD2, 0xFF64BAFF)
+        set_ansi_pair(s3, 5, 0xFFD33682, 0xFF6C71C4)
+        set_ansi_pair(s3, 6, 0xFF2AA198, 0xFF4ADBC8)
+        set_ansi_pair(s3, 7, 0xFFEEE8D5, 0xFFFDF6E3)
+
+        // 4: Catppuccin Mocha
+        local s4: *ColorSchemeDef = &cfg.schemes[4]
+        s4.name_len = copy_str(&s4.name[0], 24, "catppuccin-mocha", 16)
+        s4.label_len = copy_str(&s4.label[0], 24, "Catppuccin Mocha", 16)
+        s4.is_light = 0; s4.is_custom = 0
+        s4.bg = 0xFF1E1E2E; s4.fg = 0xFFCDD6F4; s4.cursor = 0xFFF5E0DC
+        set_ansi_pair(s4, 0, 0xFF45475A, 0xFF585B70)
+        set_ansi_pair(s4, 1, 0xFFF38BA8, 0xFFF38BA8)
+        set_ansi_pair(s4, 2, 0xFFA6E3A1, 0xFFA6E3A1)
+        set_ansi_pair(s4, 3, 0xFFF9E2AF, 0xFFF9E2AF)
+        set_ansi_pair(s4, 4, 0xFF89B4FA, 0xFF89B4FA)
+        set_ansi_pair(s4, 5, 0xFFCBA6F7, 0xFFF5C2E7)
+        set_ansi_pair(s4, 6, 0xFF94E2D5, 0xFF89DCEB)
+        set_ansi_pair(s4, 7, 0xFFBAC2DE, 0xFFFFFFFF)
+
+        // 5: Nord
+        local s5: *ColorSchemeDef = &cfg.schemes[5]
+        s5.name_len = copy_str(&s5.name[0], 24, "nord", 4)
+        s5.label_len = copy_str(&s5.label[0], 24, "Nord", 4)
+        s5.is_light = 0; s5.is_custom = 0
+        s5.bg = 0xFF2E3440; s5.fg = 0xFFD8DEE9; s5.cursor = 0xFF88C0D0
+        set_ansi_pair(s5, 0, 0xFF3B4252, 0xFF4C566A)
+        set_ansi_pair(s5, 1, 0xFFBF616A, 0xFFD08770)
+        set_ansi_pair(s5, 2, 0xFFA3BE8C, 0xFFA3BE8C)
+        set_ansi_pair(s5, 3, 0xFFEBCB8B, 0xFFEBCB8B)
+        set_ansi_pair(s5, 4, 0xFF81A1C1, 0xFF88C0D0)
+        set_ansi_pair(s5, 5, 0xFFB48EAD, 0xFFB48EAD)
+        set_ansi_pair(s5, 6, 0xFF88C0D0, 0xFF8FBCBB)
+        set_ansi_pair(s5, 7, 0xFFE5E9F0, 0xFFECEFF4)
+
+        // 6: Gruvbox Dark
+        local s6: *ColorSchemeDef = &cfg.schemes[6]
+        s6.name_len = copy_str(&s6.name[0], 24, "gruvbox-dark", 12)
+        s6.label_len = copy_str(&s6.label[0], 24, "Gruvbox Dark", 12)
+        s6.is_light = 0; s6.is_custom = 0
+        s6.bg = 0xFF282828; s6.fg = 0xFFEBDBB2; s6.cursor = 0xFFFE8019
+        set_ansi_pair(s6, 0, 0xFF3C3836, 0xFF928374)
+        set_ansi_pair(s6, 1, 0xFFCC241D, 0xFFFB4934)
+        set_ansi_pair(s6, 2, 0xFF98971A, 0xFFB8BB26)
+        set_ansi_pair(s6, 3, 0xFFD79921, 0xFFFABD2F)
+        set_ansi_pair(s6, 4, 0xFF458588, 0xFF83A598)
+        set_ansi_pair(s6, 5, 0xFFB16286, 0xFFD3869B)
+        set_ansi_pair(s6, 6, 0xFF689D6A, 0xFF8EC07C)
+        set_ansi_pair(s6, 7, 0xFFA89984, 0xFFEBDBB2)
+
+        // 7: Tokyo Night
+        local s7: *ColorSchemeDef = &cfg.schemes[7]
+        s7.name_len = copy_str(&s7.name[0], 24, "tokyo-night", 11)
+        s7.label_len = copy_str(&s7.label[0], 24, "Tokyo Night", 11)
+        s7.is_light = 0; s7.is_custom = 0
+        s7.bg = 0xFF1A1B26; s7.fg = 0xFFC0CAF5; s7.cursor = 0xFF7AA2F7
+        set_ansi_pair(s7, 0, 0xFF15161E, 0xFF414868)
+        set_ansi_pair(s7, 1, 0xFFF7768E, 0xFFF7768E)
+        set_ansi_pair(s7, 2, 0xFF9ECE6A, 0xFF9ECE6A)
+        set_ansi_pair(s7, 3, 0xFFE0AF68, 0xFFE0AF68)
+        set_ansi_pair(s7, 4, 0xFF7AA2F7, 0xFF7AA2F7)
+        set_ansi_pair(s7, 5, 0xFFBB9AF7, 0xFFBB9AF7)
+        set_ansi_pair(s7, 6, 0xFF7DCFFF, 0xFF7DCFFF)
+        set_ansi_pair(s7, 7, 0xFFA9B1D6, 0xFFC0CAF5)
+
+        cfg.scheme_count = BUILTIN_SCHEME_COUNT
+    end
+
+    function seed_profile(p: *ProfileDef, nm: *const u8, nlen: u32, sc: *const u8, slen: u32, cur: u8)
+        p.name_len = copy_str(&p.name[0], 24, nm, nlen)
+        p.scheme_len = copy_str(&p.scheme[0], 24, sc, slen)
+        p.cursor_shape = cur
+        p.padding_pt = 10
+        p.font_size_pct = 100
+    end
+
+    export function init_defaults(cfg: *TerminalConfig)
+        seed_builtin_schemes(cfg)
+        cfg.active_profile = 0
+        cfg.follow_system_style = 0
+        cfg.natural_copy_paste = 1
+        cfg.unsafe_paste_alert = 1
+        cfg.auto_hide_tab_bar = 0
+        cfg.dim_unfocused_panes = 1
+        cfg._pad0 = 0
+        cfg._pad1 = 0
+        cfg._pad2 = 0
+
+        seed_profile(&cfg.profiles[0], "Default", 7, "elementary-dark", 15, CURSOR_BLOCK)
+        seed_profile(&cfg.profiles[1], "Catppuccin", 10, "catppuccin-mocha", 16, CURSOR_BLOCK)
+        seed_profile(&cfg.profiles[2], "Nord", 4, "nord", 4, CURSOR_IBEAM)
+        seed_profile(&cfg.profiles[3], "Gruvbox", 7, "gruvbox-dark", 12, CURSOR_BLOCK)
+        seed_profile(&cfg.profiles[4], "Light", 5, "solarized-light", 15, CURSOR_IBEAM)
+        cfg.profile_count = 5
+    end
+
+    export function find_scheme(cfg: *const TerminalConfig, name: *const u8, nlen: u32): u32
+        local i: u32 = 0
+        while i < cfg.scheme_count do
+            if str_eq_ci(&cfg.schemes[i].name[0], cfg.schemes[i].name_len as u32, name, nlen) then
+                return i
+            end
+            i += 1
+        end
+        return 0
+    end
+
+    export function find_profile(cfg: *const TerminalConfig, name: *const u8, nlen: u32): i32
+        local i: u32 = 0
+        while i < cfg.profile_count do
+            if str_eq_ci(&cfg.profiles[i].name[0], cfg.profiles[i].name_len as u32, name, nlen) then
+                return i as i32
+            end
+            i += 1
+        end
+        return -1
+    end
+
+    export function active_scheme_idx(cfg: *const TerminalConfig): u32
+        if cfg.profile_count == 0 then return 0 end
+        local pi: u32 = cfg.active_profile
+        if pi >= cfg.profile_count then pi = 0 end
+        return find_scheme(cfg, &cfg.profiles[pi].scheme[0], cfg.profiles[pi].scheme_len as u32)
+    end
+
+    export function set_active_profile_scheme(cfg: *TerminalConfig, scheme_idx: u32)
+        if scheme_idx >= cfg.scheme_count or cfg.profile_count == 0 then return end
+        local pi: u32 = cfg.active_profile
+        if pi >= cfg.profile_count then pi = 0 end
+        local s: *const ColorSchemeDef = &cfg.schemes[scheme_idx]
+        cfg.profiles[pi].scheme_len = copy_str(&cfg.profiles[pi].scheme[0], 24, &s.name[0], s.name_len as u32)
+    end
+
+    export function duplicate_active_profile(cfg: *TerminalConfig): i32
+        if cfg.profile_count >= MAX_PROFILES or cfg.profile_count == 0 then return -1 end
+        local src_i: u32 = cfg.active_profile
+        if src_i >= cfg.profile_count then src_i = 0 end
+        local dst_i: u32 = cfg.profile_count
+        copy_profile(&cfg.profiles[dst_i], &cfg.profiles[src_i])
+        // Build unique name: "Profile N"
+        local nbuf: [24]u8
+        local np: u32 = append_bytes(&nbuf[0], 0, 22, "Custom ", 7)
+        np = append_u32(&nbuf[0], np, 23, dst_i + 1)
+        cfg.profiles[dst_i].name_len = copy_str(&cfg.profiles[dst_i].name[0], 24, &nbuf[0], np)
+        cfg.profile_count += 1
+        cfg.active_profile = dst_i
+        return dst_i as i32
+    end
+
+    export function delete_active_profile(cfg: *TerminalConfig): bool
+        if cfg.profile_count <= 1 then return false end
+        local idx: u32 = cfg.active_profile
+        if idx >= cfg.profile_count then idx = 0 end
+        local i: u32 = idx
+        while i + 1 < cfg.profile_count do
+            copy_profile(&cfg.profiles[i], &cfg.profiles[i + 1])
+            i += 1
+        end
+        cfg.profile_count -= 1
+        if cfg.active_profile >= cfg.profile_count then
+            cfg.active_profile = cfg.profile_count - 1
+        end
+        return true
+    end
+
+    function parse_ansi_key(kp: *const u8, kl: u32): i32
+        // Matches "ansi0".."ansi15"
+        if kl < 5 or kl > 6 then return -1 end
+        if lower_b(kp[0]) ~= ('a' as u8) or lower_b(kp[1]) ~= ('n' as u8) or lower_b(kp[2]) ~= ('s' as u8) or lower_b(kp[3]) ~= ('i' as u8) then
+            return -1
+        end
+        local d0: u8 = kp[4]
+        if d0 < ('0' as u8) or d0 > ('9' as u8) then return -1 end
+        local v: i32 = (d0 - ('0' as u8)) as i32
+        if kl == 6 then
+            local d1: u8 = kp[5]
+            if d1 < ('0' as u8) or d1 > ('9' as u8) then return -1 end
+            v = v * 10 + ((d1 - ('0' as u8)) as i32)
+        end
+        if v < 0 or v > 15 then return -1 end
+        return v
+    end
+
+    export function parse_toml(cfg: *TerminalConfig, src: *const u8, slen: u32)
+        init_defaults(cfg)
+        if (src as u64) == 0 or slen == 0 then return end
+
+        local p: toml.TomlParser
+        local ev: toml.TomlEvent
+        toml.init(&p, src, slen as usize)
+
+        local sec: u32 = SEC_ROOT
+        local saw_profiles: bool = false
+        local cur_pi: i32 = -1
+        local cur_si: i32 = -1
+        local active_name: [24]u8
+        local active_name_len: u32 = 0
+        local unesc: [64]u8
+
+        while true do
+            local kind: i64 = toml.next(&p, &ev)
+            if kind == (toml.TOML_EOF as i64) or kind == (toml.TOML_ERR as i64) then break end
+            local kp: *const u8 = ev.key_ptr as *const u8
+            local kl: u32 = ev.key_len as u32
+
+            if kind == (toml.TOML_ARRAY_TABLE as i64) or kind == (toml.TOML_TABLE as i64) then
+                if str_eq_ci(kp, kl, "profiles", 8) then
+                    sec = SEC_PROFILE
+                    if not saw_profiles then
+                        saw_profiles = true
+                        cfg.profile_count = 0
+                    end
+                    if cfg.profile_count < MAX_PROFILES then
+                        cur_pi = cfg.profile_count as i32
+                        seed_profile(&cfg.profiles[cfg.profile_count], "Profile", 7, "elementary-dark", 15, CURSOR_BLOCK)
+                        cfg.profile_count += 1
+                    else
+                        cur_pi = -1
+                    end
+                elseif str_eq_ci(kp, kl, "schemes", 7) then
+                    sec = SEC_SCHEME
+                    if cfg.scheme_count < MAX_SCHEMES then
+                        cur_si = cfg.scheme_count as i32
+                        // Clone Elementary Dark as sane defaults for any omitted ANSI slot
+                        local ds: *ColorSchemeDef = &cfg.schemes[cfg.scheme_count]
+                        local b0: *const ColorSchemeDef = &cfg.schemes[0]
+                        ds.name_len = copy_str(&ds.name[0], 24, "custom", 6)
+                        ds.label_len = copy_str(&ds.label[0], 24, "Custom", 6)
+                        ds.is_light = 0
+                        ds.is_custom = 1
+                        ds.bg = b0.bg
+                        ds.fg = b0.fg
+                        ds.cursor = b0.cursor
+                        local ci: u32 = 0
+                        while ci < 16 do ds.ansi[ci] = b0.ansi[ci]; ci += 1 end
+                        cfg.scheme_count += 1
+                    else
+                        cur_si = -1
+                    end
+                else
+                    sec = SEC_ROOT
+                end
+            elseif kind == (toml.TOML_KV_STR as i64) then
+                local vp: *const u8 = ev.val_ptr as *const u8
+                local vl: u32 = ev.val_len as u32
+                local ulen, uok = toml.unescape(vp, vl as usize, &unesc[0], 63)
+                local sp: *const u8 = vp
+                local sl: u32 = vl
+                if uok then sp = &unesc[0]; sl = ulen as u32 end
+
+                if sec == SEC_ROOT then
+                    if str_eq_ci(kp, kl, "active_profile", 14) then
+                        active_name_len = copy_str(&active_name[0], 24, sp, sl) as u32
+                    end
+                elseif sec == SEC_PROFILE and cur_pi >= 0 then
+                    local pr: *ProfileDef = &cfg.profiles[cur_pi as u32]
+                    if str_eq_ci(kp, kl, "name", 4) then
+                        pr.name_len = copy_str(&pr.name[0], 24, sp, sl)
+                    elseif str_eq_ci(kp, kl, "scheme", 6) then
+                        pr.scheme_len = copy_str(&pr.scheme[0], 24, sp, sl)
+                    elseif str_eq_ci(kp, kl, "cursor_shape", 12) then
+                        if str_eq_ci(sp, sl, "ibeam", 5) then pr.cursor_shape = CURSOR_IBEAM
+                        elseif str_eq_ci(sp, sl, "underline", 9) then pr.cursor_shape = CURSOR_UNDERLINE
+                        else pr.cursor_shape = CURSOR_BLOCK end
+                    end
+                elseif sec == SEC_SCHEME and cur_si >= 0 then
+                    local sc: *ColorSchemeDef = &cfg.schemes[cur_si as u32]
+                    if str_eq_ci(kp, kl, "name", 4) then
+                        sc.name_len = copy_str(&sc.name[0], 24, sp, sl)
+                        if str_eq_ci(&sc.label[0], sc.label_len as u32, "Custom", 6) then
+                            sc.label_len = copy_str(&sc.label[0], 24, sp, sl)
+                        end
+                    elseif str_eq_ci(kp, kl, "label", 5) then
+                        sc.label_len = copy_str(&sc.label[0], 24, sp, sl)
+                    elseif str_eq_ci(kp, kl, "bg", 2) then
+                        sc.bg = parse_hex_color(sp, sl, sc.bg)
+                    elseif str_eq_ci(kp, kl, "fg", 2) then
+                        sc.fg = parse_hex_color(sp, sl, sc.fg)
+                    elseif str_eq_ci(kp, kl, "cursor", 6) then
+                        sc.cursor = parse_hex_color(sp, sl, sc.cursor)
+                    else
+                        local aidx: i32 = parse_ansi_key(kp, kl)
+                        if aidx >= 0 then
+                            sc.ansi[aidx as u32] = parse_hex_color(sp, sl, sc.ansi[aidx as u32])
+                        end
+                    end
+                end
+            elseif kind == (toml.TOML_KV_INT as i64) then
+                local iv: i64 = ev.int_val
+                if sec == SEC_PROFILE and cur_pi >= 0 then
+                    local pr: *ProfileDef = &cfg.profiles[cur_pi as u32]
+                    if str_eq_ci(kp, kl, "font_size_pct", 13) then
+                        if iv < 50 then iv = 50 end
+                        if iv > 250 then iv = 250 end
+                        pr.font_size_pct = iv as u32
+                    elseif str_eq_ci(kp, kl, "padding_pt", 10) then
+                        if iv < 4 then iv = 4 end
+                        if iv > 24 then iv = 24 end
+                        pr.padding_pt = iv as u8
+                    end
+                end
+            elseif kind == (toml.TOML_KV_BOOL as i64) then
+                local b: u8 = 0
+                if ev.int_val ~= 0 then b = 1 end
+                if sec == SEC_ROOT then
+                    if str_eq_ci(kp, kl, "follow_system_style", 19) then cfg.follow_system_style = b
+                    elseif str_eq_ci(kp, kl, "natural_copy_paste", 18) then cfg.natural_copy_paste = b
+                    elseif str_eq_ci(kp, kl, "unsafe_paste_alert", 18) then cfg.unsafe_paste_alert = b
+                    elseif str_eq_ci(kp, kl, "auto_hide_tab_bar", 17) then cfg.auto_hide_tab_bar = b
+                    elseif str_eq_ci(kp, kl, "dim_unfocused_panes", 19) then cfg.dim_unfocused_panes = b
+                    end
+                elseif sec == SEC_SCHEME and cur_si >= 0 then
+                    if str_eq_ci(kp, kl, "light", 5) then
+                        cfg.schemes[cur_si as u32].is_light = b
+                    end
+                end
+            end
+        end
+
+        if cfg.profile_count == 0 then
+            seed_profile(&cfg.profiles[0], "Default", 7, "elementary-dark", 15, CURSOR_BLOCK)
+            cfg.profile_count = 1
+        end
+        if active_name_len > 0 then
+            local found: i32 = find_profile(cfg, &active_name[0], active_name_len)
+            if found >= 0 then cfg.active_profile = found as u32 else cfg.active_profile = 0 end
+        else
+            cfg.active_profile = 0
+        end
+    end
+
+    export function format_toml(cfg: *const TerminalConfig, dst: *u8, cap: u32): u32
+        local p: u32 = 0
+        p = append_bytes(dst, p, cap, "# Ruby Terminal Configuration & Profiles\nactive_profile = \"", 59)
+        local ap: u32 = cfg.active_profile
+        if ap >= cfg.profile_count then ap = 0 end
+        if cfg.profile_count > 0 then
+            p = append_bytes(dst, p, cap, &cfg.profiles[ap].name[0], cfg.profiles[ap].name_len as u32)
+        else
+            p = append_bytes(dst, p, cap, "Default", 7)
+        end
+        p = append_bytes(dst, p, cap, "\"\nfollow_system_style = ", 24)
+        p = append_bool(dst, p, cap, cfg.follow_system_style)
+        p = append_bytes(dst, p, cap, "dim_unfocused_panes = ", 22)
+        p = append_bool(dst, p, cap, cfg.dim_unfocused_panes)
+        p = append_bytes(dst, p, cap, "natural_copy_paste = ", 21)
+        p = append_bool(dst, p, cap, cfg.natural_copy_paste)
+        p = append_bytes(dst, p, cap, "unsafe_paste_alert = ", 21)
+        p = append_bool(dst, p, cap, cfg.unsafe_paste_alert)
+        p = append_bytes(dst, p, cap, "auto_hide_tab_bar = ", 20)
+        p = append_bool(dst, p, cap, cfg.auto_hide_tab_bar)
+
+        local i: u32 = 0
+        while i < cfg.profile_count do
+            local pr: *const ProfileDef = &cfg.profiles[i]
+            p = append_bytes(dst, p, cap, "\n[[profiles]]\nname = \"", 22)
+            p = append_bytes(dst, p, cap, &pr.name[0], pr.name_len as u32)
+            p = append_bytes(dst, p, cap, "\"\nscheme = \"", 12)
+            p = append_bytes(dst, p, cap, &pr.scheme[0], pr.scheme_len as u32)
+            p = append_bytes(dst, p, cap, "\"\ncursor_shape = \"", 18)
+            if pr.cursor_shape == CURSOR_IBEAM then p = append_bytes(dst, p, cap, "ibeam", 5)
+            elseif pr.cursor_shape == CURSOR_UNDERLINE then p = append_bytes(dst, p, cap, "underline", 9)
+            else p = append_bytes(dst, p, cap, "block", 5) end
+            p = append_bytes(dst, p, cap, "\"\nfont_size_pct = ", 18)
+            p = append_u32(dst, p, cap, pr.font_size_pct)
+            p = append_bytes(dst, p, cap, "\npadding_pt = ", 14)
+            p = append_u32(dst, p, cap, pr.padding_pt as u32)
+            p = append_bytes(dst, p, cap, "\n", 1)
+            i += 1
+        end
+
+        // Persist any custom user [[schemes]] verbatim
+        local si: u32 = BUILTIN_SCHEME_COUNT
+        while si < cfg.scheme_count do
+            local sc: *const ColorSchemeDef = &cfg.schemes[si]
+            p = append_bytes(dst, p, cap, "\n[[schemes]]\nname = \"", 21)
+            p = append_bytes(dst, p, cap, &sc.name[0], sc.name_len as u32)
+            p = append_bytes(dst, p, cap, "\"\nlabel = \"", 11)
+            p = append_bytes(dst, p, cap, &sc.label[0], sc.label_len as u32)
+            p = append_bytes(dst, p, cap, "\"\nlight = ", 10)
+            p = append_bool(dst, p, cap, sc.is_light)
+            p = append_bytes(dst, p, cap, "bg = \"", 6)
+            p = append_hex_rgb(dst, p, cap, sc.bg)
+            p = append_bytes(dst, p, cap, "\"\nfg = \"", 8)
+            p = append_hex_rgb(dst, p, cap, sc.fg)
+            p = append_bytes(dst, p, cap, "\"\ncursor = \"", 12)
+            p = append_hex_rgb(dst, p, cap, sc.cursor)
+            p = append_bytes(dst, p, cap, "\"\n", 2)
+            local ai: u32 = 0
+            while ai < 16 do
+                p = append_bytes(dst, p, cap, "ansi", 4)
+                p = append_u32(dst, p, cap, ai)
+                p = append_bytes(dst, p, cap, " = \"", 4)
+                p = append_hex_rgb(dst, p, cap, sc.ansi[ai])
+                p = append_bytes(dst, p, cap, "\"\n", 2)
+                ai += 1
+            end
+            si += 1
+        end
+        return p
+    end
+end

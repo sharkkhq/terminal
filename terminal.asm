@@ -16,6 +16,7 @@ import "l0/dev_types.asm" as devt
 import "l0/syscalls.asm" as sc
 import "l0/errors.asm" as err
 import "std/mem.asm" as mem
+import "std/toml.asm" as toml
 import "std/unicode.asm" as unicode
 import "std/gfx/blit.asm" as blit
 import "std/compress/deflate.asm" as deflate
@@ -24,6 +25,10 @@ import "std/gfx/png.asm" as png
 import "std/tui/vt.asm" as vt
 import "user/lib/system_calls.asm" as usys
 import "user/lib/console_messages.asm" as pcon
+import "user/lib/storage.asm" as storage
+import "user/gfs/protocol/storage_protocol.asm" as sproto
+import "user/lib/shell_config.asm" as shcfg
+import "user/apps/terminal/config.asm" as tcfg
 import "user/lib/gfx/math.asm" as math
 import "user/lib/gfx/color.asm" as color
 import "user/lib/gfx/motion.asm" as motion
@@ -43,6 +48,7 @@ export _start
 // ============================================================================
 
 HANDLE_SHELL_IO     = (1 << 16) | 7
+HANDLE_STORAGE      = (1 << 16) | 8
 HANDLE_SHELL_BROKER = (1 << 16) | 9
 
 KEY_WINDOW          = 1
@@ -78,8 +84,11 @@ struct RuntimeState, layout=c
     custom_font_vmo:  u64                   // +0x200
     custom_font_va:   u64                   // +0x208
     custom_font_mlen: u64                   // +0x210
+    fs_port_h:        u64                   // +0x218 private storage RPC port
+    has_storage:      u32                   // +0x220
+    _pad_stor:        u32                   // +0x224
 end
-assert RuntimeState.SIZE == 0x220
+assert RuntimeState.SIZE == 0x230
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
@@ -91,7 +100,13 @@ region rodata, alloc, align=8
     str_app_id:      byte "ruby.terminal", 0
     str_bp_start:    byte 0x1B, "[200~", 0
     str_bp_end:      byte 0x1B, "[201~", 0
-    str_spawn_shell: byte "spawn_shell", 0
+    str_spawn_shell:    byte "spawn_shell", 0
+    str_new_window:     byte "new_window", 0
+    str_settings_dir:   byte "Settings", 0
+    str_term_dir_name:  byte "Terminal", 0
+    str_term_dir_path:  byte "Settings/Terminal", 0
+    str_term_toml_path: byte "Settings/Terminal/config.toml", 0
+    str_shell_toml_p:   byte "Settings/shell.toml", 0
 
     emit unicode.rodata
     emit deflate.rodata
@@ -100,6 +115,8 @@ region rodata, alloc, align=8
     emit math.rodata
     emit color.rodata
     emit vector.rodata
+    emit shcfg.rodata
+    emit tcfg.rodata
     emit core.rodata
 end
 
@@ -127,6 +144,7 @@ region bss, write, nobits, align=16
     broker_grants:   reserve u8[2 * sys.HandleGrant.SIZE]
     chan_desc:       reserve u8[ipc.ChanMsgDesc.SIZE]
     ctl_frame:       reserve u8[pcon.ConCtrlFrame.SIZE]
+    toml_io_buf:     reserve u8[16384]
 end
 
 // ============================================================================
@@ -138,6 +156,38 @@ contract init_assets
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_max 1024
+    stack_net 0
+end
+
+contract load_persisted_configs
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 7168
+    stack_net 0
+end
+
+contract ensure_settings_dirs
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 7168
+    stack_net 0
+end
+
+contract sync_config_saves
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 8192
+    stack_net 0
+end
+
+contract request_new_window
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -249,7 +299,7 @@ contract dispatch_outcome
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 1536
+    stack_max 9216
     stack_net 0
 end
 
@@ -281,7 +331,7 @@ contract handle_window_event
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 6144
+    stack_max 10240
     stack_net 0
 end
 
@@ -347,6 +397,299 @@ region text, exec, align=16
                     mem64[t0 + core.RenderResources.icons_pack] = r0
                     mem64[t0 + core.RenderResources.icons_len] = r1
                 end
+            end
+            ret
+        end
+
+    // load_persisted_configs() — reads /Settings/Terminal/config.toml & /Settings/shell.toml via Slot 8 HANDLE_STORAGE
+    align 4
+    load_persisted_configs:
+        do
+            let fsz @ abi.s0, oid @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+
+            addr @t0, rstate
+            t1:32 = mem32[t0 + RuntimeState.has_storage]
+            if t1:32 == 0 then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, locals(oinfo: u8[sproto.ObjectInfo.SIZE]), align 16
+                // 1. /Settings/Terminal/config.toml
+                movi @a0, HANDLE_STORAGE
+                addr @a1, rstate
+                a1 += RuntimeState.fs_port_h
+                a2 = 0
+                addr @a3, str_term_toml_path
+                a4 = 29
+                addr_stack @a5, frame.oinfo
+                invoke storage.open_path
+                if r0 == err.OK then
+                    addr_stack @t0, frame.oinfo
+                    oid = mem64[t0 + sproto.ObjectInfo.object_id]
+                    fsz = mem64[t0 + sproto.ObjectInfo.size_bytes]
+                    if fsz ~= 0 then
+                        movi @t1, 16383
+                        if fsz >u t1 then
+                            fsz := t1
+                        end
+                        movi @a0, HANDLE_STORAGE
+                        addr @a1, rstate
+                        a1 += RuntimeState.fs_port_h
+                        a2 := oid
+                        a3 = 0
+                        addr @a4, toml_io_buf
+                        a5 := fsz
+                        invoke storage.read_file_bytes
+                        if r1 == err.OK then
+                            if r0 ~= 0 then
+                                a2 := r0
+                                addr @a0, term_state
+                                addr @a1, toml_io_buf
+                                invoke core.load_terminal_toml
+                            end
+                        end
+                    end
+                end
+
+                // 2. /Settings/shell.toml
+                movi @a0, HANDLE_STORAGE
+                addr @a1, rstate
+                a1 += RuntimeState.fs_port_h
+                a2 = 0
+                addr @a3, str_shell_toml_p
+                a4 = 19
+                addr_stack @a5, frame.oinfo
+                invoke storage.open_path
+                if r0 == err.OK then
+                    addr_stack @t0, frame.oinfo
+                    oid = mem64[t0 + sproto.ObjectInfo.object_id]
+                    fsz = mem64[t0 + sproto.ObjectInfo.size_bytes]
+                    if fsz ~= 0 then
+                        movi @t1, 16383
+                        if fsz >u t1 then
+                            fsz := t1
+                        end
+                        movi @a0, HANDLE_STORAGE
+                        addr @a1, rstate
+                        a1 += RuntimeState.fs_port_h
+                        a2 := oid
+                        a3 = 0
+                        addr @a4, toml_io_buf
+                        a5 := fsz
+                        invoke storage.read_file_bytes
+                        if r1 == err.OK then
+                            if r0 ~= 0 then
+                                a2 := r0
+                                addr @a0, term_state
+                                addr @a1, toml_io_buf
+                                invoke core.load_shell_toml
+                            end
+                        end
+                    end
+                end
+            end
+            ret
+        end
+
+    // ensure_settings_dirs() -> ret0 = 1 if /Settings and /Settings/Terminal exist, else 0
+    align 4
+    ensure_settings_dirs:
+        do
+            let s_oid @ abi.s0
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+
+            frame save abi.lr, abi.s0, locals(dinfo: u8[sproto.ObjectInfo.SIZE]), align 16
+                movi @a0, HANDLE_STORAGE
+                addr @a1, rstate
+                a1 += RuntimeState.fs_port_h
+                a2 = 0
+                addr @a3, str_settings_dir
+                a4 = 8
+                addr_stack @a5, frame.dinfo
+                invoke storage.open_path
+                if r0 ~= err.OK then
+                    movi @a0, HANDLE_STORAGE
+                    addr @a1, rstate
+                    a1 += RuntimeState.fs_port_h
+                    a2 = 0
+                    a3 = sproto.OBJECT_KIND_DIRECTORY
+                    addr @a4, str_settings_dir
+                    a5 = 8
+                    invoke storage.create_object
+                    if r1 ~= err.OK then
+                        movi @t0, err.ERR_EXISTS
+                        if r1 ~= t0 then
+                            r0 = 0
+                            goto .done
+                        end
+                    end
+                    movi @a0, HANDLE_STORAGE
+                    addr @a1, rstate
+                    a1 += RuntimeState.fs_port_h
+                    a2 = 0
+                    addr @a3, str_settings_dir
+                    a4 = 8
+                    addr_stack @a5, frame.dinfo
+                    invoke storage.open_path
+                    if r0 ~= err.OK then
+                        r0 = 0
+                        goto .done
+                    end
+                end
+                addr_stack @t0, frame.dinfo
+                s_oid = mem64[t0 + sproto.ObjectInfo.object_id]
+
+                movi @a0, HANDLE_STORAGE
+                addr @a1, rstate
+                a1 += RuntimeState.fs_port_h
+                a2 = 0
+                addr @a3, str_term_dir_path
+                a4 = 17
+                addr_stack @a5, frame.dinfo
+                invoke storage.open_path
+                if r0 ~= err.OK then
+                    movi @a0, HANDLE_STORAGE
+                    addr @a1, rstate
+                    a1 += RuntimeState.fs_port_h
+                    a2 := s_oid
+                    a3 = sproto.OBJECT_KIND_DIRECTORY
+                    addr @a4, str_term_dir_name
+                    a5 = 8
+                    invoke storage.create_object
+                    if r1 ~= err.OK then
+                        movi @t0, err.ERR_EXISTS
+                        if r1 ~= t0 then
+                            r0 = 0
+                            goto .done
+                        end
+                    end
+                end
+                r0 = 1
+            .done:
+            end
+            ret
+        end
+
+    // sync_config_saves() — atomically persists pending TOML edits & hot-reloads all live shell panes!
+    align 4
+    sync_config_saves:
+        do
+            let sflags @ abi.s0, wlen @ abi.s1, pid @ abi.s2
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+                addr @a0, term_state
+                invoke core.take_pending_save_flags
+                sflags:32 := r0:32
+                if sflags:32 == 0 then
+                    goto .done
+                end
+
+                addr @t0, rstate
+                t1:32 = mem32[t0 + RuntimeState.has_storage]
+                if t1:32 == 0 then
+                    goto .done
+                end
+
+                invoke ensure_settings_dirs
+                if r0 == 0 then
+                    goto .done
+                end
+
+                // Bit 0: save /Settings/Terminal/config.toml
+                t0 := sflags
+                t0 &= 1
+                if t0 ~= 0 then
+                    addr @a0, term_state
+                    addr @a1, toml_io_buf
+                    movi @a2, 16384
+                    invoke core.format_terminal_toml
+                    wlen := r0
+                    if wlen ~= 0 then
+                        movi @a0, HANDLE_STORAGE
+                        addr @a1, rstate
+                        a1 += RuntimeState.fs_port_h
+                        addr @a2, str_term_toml_path
+                        a3 = 29
+                        addr @a4, toml_io_buf
+                        a5 := wlen
+                        invoke storage.write_path_atomic
+                    end
+                end
+
+                // Bit 1: save /Settings/shell.toml + broadcast CON_OP_RELOAD_CFG to every live shell pane!
+                t0 := sflags
+                t0 &= 2
+                if t0 ~= 0 then
+                    addr @a0, term_state
+                    addr @a1, toml_io_buf
+                    movi @a2, 16384
+                    invoke core.format_shell_toml
+                    wlen := r0
+                    if wlen ~= 0 then
+                        movi @a0, HANDLE_STORAGE
+                        addr @a1, rstate
+                        a1 += RuntimeState.fs_port_h
+                        addr @a2, str_shell_toml_p
+                        a3 = 19
+                        addr @a4, toml_io_buf
+                        a5 := wlen
+                        invoke storage.write_path_atomic
+
+                        pid = 0
+                        while pid <u core.MAX_PANES do
+                            addr @t0, pane_ctl
+                            t1 = mem64[t0 + pid * 8]
+                            if t1 ~= 0 then
+                                a0 := pid
+                                a1 = pcon.CON_OP_RELOAD_CFG
+                                a2 = 0
+                                a3 = 0
+                                invoke send_pane_ctrl
+                            end
+                            pid += 1
+                        end
+                    end
+                end
+            .done:
+            end
+            ret
+        end
+
+    // request_new_window() — sends fire-and-forget "new_window" on Slot 9 HANDLE_SHELL_BROKER
+    align 4
+    request_new_window:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let t0 @ abi.t0, t1 @ abi.t1
+
+            addr @t0, rstate
+            t1:32 = mem32[t0 + RuntimeState.has_broker]
+            if t1:32 == 0 then
+                ret
+            end
+            frame save abi.lr, align 16
+                addr @t0, chan_desc
+                addr @t1, str_new_window
+                mem64[t0 + ipc.ChanMsgDesc.bytes_ptr]   = t1
+                t1 = 10
+                mem32[t0 + ipc.ChanMsgDesc.bytes_len]   = t1:32
+                t1 = 0
+                mem64[t0 + ipc.ChanMsgDesc.handles_ptr] = t1
+                mem32[t0 + ipc.ChanMsgDesc.handles_len] = t1:32
+                mem32[t0 + ipc.ChanMsgDesc.flags]       = t1:32
+                mem32[t0 + ipc.ChanMsgDesc.pad]         = t1:32
+
+                a0 = sc.SYS_CHAN_SEND
+                movi @a1, HANDLE_SHELL_BROKER
+                addr @a2, chan_desc
+                a3 = 0
+                a4 = 0
+                a5 = 0
+                invoke usys.u_syscall5
             end
             ret
         end
@@ -1298,8 +1641,11 @@ region text, exec, align=16
                     a0 = KEY_ZOOM_TIMER
                     a1 = 1500
                     invoke arm_timer
+                elseif act:32 == core.ACTION_NEW_WINDOW then
+                    invoke request_new_window
                 end
 
+                invoke sync_config_saves
                 invoke sync_pane_lifecycle
             end
             ret
@@ -1799,6 +2145,24 @@ region text, exec, align=16
                 end
             end
 
+            // 3b. Probe canonical Slot 8 (HANDLE_STORAGE ChannelEnd) & load TOML configs!
+            a0 = sc.SYS_HANDLE_INSPECT
+            movi @a1, HANDLE_STORAGE
+            a2 = 0
+            a3 = 0
+            a4 = 0
+            a5 = 0
+            invoke usys.u_syscall5
+            if r1 == err.OK then
+                r0 &= 0xFFFF
+                if r0 == typ.OBJ_CHANNEL_END then
+                    addr @t0, rstate
+                    t1 = 1
+                    mem32[t0 + RuntimeState.has_storage] = t1:32
+                    invoke load_persisted_configs
+                end
+            end
+
             // Spawn Pane 0's real shell.exe immediately and handle optional launch `cd` arg
             invoke sync_pane_lifecycle
             invoke send_launch_cd
@@ -2013,7 +2377,11 @@ region text, exec, align=16
 
     emit usys.text
     emit mem.text
+    emit toml.text
     emit unicode.text
+    emit storage.text
+    emit shcfg.text
+    emit tcfg.text
     emit blit.text
     emit deflate.text
     emit codec.text

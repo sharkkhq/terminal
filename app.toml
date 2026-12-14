@@ -5,4 +5,4 @@ category = "System"
 runtime = "exe"
 entry = "main.exe"
 icon = "icon.vex"
-permissions = ["console_stream"]
+permissions = ["console_stream", "storage_folder"]
