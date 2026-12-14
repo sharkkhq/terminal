@@ -757,6 +757,10 @@ region text, exec, align=16
                 a4 = KEY_PREFS_WIN
                 a5 = 0
                 invoke usys.u_syscall5
+                if r1 ~= err.OK then
+                    invoke close_prefs_window
+                    goto .done
+                end
 
                 // Open 720x540 pt resizable pure-CSD Preferences window
                 addr @a1, open_req
@@ -890,6 +894,8 @@ region text, exec, align=16
                 mem8[t0 + t1] = a0
                 movi @t1, core.State.prefs_dirty
                 mem8[t0 + t1] = a0
+                movi @t1, core.State.prefs_focused
+                mem32[t0 + t1] = a0:32
                 movi @t1, core.State.prefs_hover
                 movi @a0, 0xFFFFFFFF
                 mem32[t0 + t1] = a0:32

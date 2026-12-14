@@ -4893,6 +4893,11 @@ region text
         else
             st.prefs_maximized = 0
         end
+        if (ev.states & (proto.STATE_FOCUSED as u32)) ~= 0 then
+            st.prefs_focused = 1
+        else
+            st.prefs_focused = 0
+        end
         clamp_prefs_scroll(st)
         st.prefs_dirty = 1
     end
@@ -4939,7 +4944,7 @@ region text
             if dy ~= 0 and ly >= PREFS_HDR_H_PT then
                 if lx < PREFS_SIDE_W_PT then
                     local old_sy: i32 = st.prefs_side_scroll_y
-                    st.prefs_side_scroll_y += dy * 28
+                    st.prefs_side_scroll_y += motion.wheel_delta_q8(dy, 28, 28 << 8) >> 8
                     clamp_prefs_scroll(st)
                     if st.prefs_side_scroll_y ~= old_sy then
                         st.prefs_hover = hit_prefs_window(st, lx, ly)
@@ -4948,7 +4953,7 @@ region text
                     end
                 else
                     local old_cy: i32 = st.prefs_scroll_y
-                    st.prefs_scroll_y += dy * 36
+                    st.prefs_scroll_y += motion.wheel_delta_q8(dy, 36, 36 << 8) >> 8
                     clamp_prefs_scroll(st)
                     if st.prefs_scroll_y ~= old_cy then
                         st.prefs_hover = hit_prefs_window(st, lx, ly)
