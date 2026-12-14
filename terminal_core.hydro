@@ -1489,7 +1489,7 @@ region text
         feed_sgr(st, idx, "0m", 2)
         feed_bytes_to_tab(st, idx, " ", 1)
         feed_sgr(st, idx, "90m", 3)
-        feed_bytes_to_tab(st, idx, "(scratch pane - Tab ", 20)
+        feed_bytes_to_tab(st, idx, "(local tab - Tab ", 17)
         local nb: [16]u8
         local nl: u32 = append_u32(&nb[0], 0, 15, tnum)
         feed_bytes_to_tab(st, idx, &nb[0], nl as u64)
@@ -2265,9 +2265,9 @@ region text
         feed_sgr(st, 0, "0m", 2)
         feed_bytes_to_tab(st, 0, " ", 1)
         feed_sgr(st, 0, "90m", 3)
-        feed_bytes_to_tab(st, 0, "(standalone mode - no console_stream attached)", 46)
+        feed_bytes_to_tab(st, 0, "(offline mode)", 14)
         feed_sgr(st, 0, "0m", 2)
-        feed_bytes_to_tab(st, 0, "\nType commands or connect via Emerald shell.exe.\n\n", 50)
+        feed_bytes_to_tab(st, 0, "\nNo shell session connected.\n\n", 30)
         feed_sgr(st, 0, "1;32m", 5)
         feed_bytes_to_tab(st, 0, "ruby", 4)
         feed_sgr(st, 0, "0m", 2)
@@ -6019,7 +6019,7 @@ region text
                 is_on = (st.natural_copy_paste ~= 0)
                 draw_label(surf_dst, res, &ls_t, "Natural Copy/Paste", 18)
                 draw_label(surf_dst, res, &ls_s1, "Shortcuts don't require Shift;", 30)
-                draw_label(surf_dst, res, &ls_s2, "may interfere with CLI apps", 27)
+                draw_label(surf_dst, res, &ls_s2, "may interfere with command-line apps", 36)
             elseif ti == 1 then
                 is_on = (st.unsafe_paste_alert ~= 0)
                 draw_label(surf_dst, res, &ls_t, "Unsafe Paste Alert", 18)
@@ -6118,7 +6118,7 @@ region text
 
         if (st.paste_risk_mask & PASTE_RISK_ELEV) ~= 0 then
             ls_h.y = cur_y
-            draw_label(surf_dst, res, &ls_h, "This command is asking for Administrative access", 48)
+            draw_label(surf_dst, res, &ls_h, "This command is asking for administrator access", 47)
             cur_y += math.scale_q16_min1(20, sc)
         end
         if (st.paste_risk_mask & PASTE_RISK_MULTI) ~= 0 then
@@ -6143,7 +6143,7 @@ region text
         ls_b.fg = fg_dim
         ls_b.align = 0
         ls_b.y = cur_y
-        draw_label(surf_dst, res, &ls_b, "Copying commands into Terminal can be dangerous. Be sure", 56)
+        draw_label(surf_dst, res, &ls_b, "Pasting commands into Terminal can be dangerous. Make sure", 58)
         cur_y += math.scale_q16_min1(15, sc)
         ls_b.y = cur_y
         draw_label(surf_dst, res, &ls_b, "you understand what each part does before continuing.", 53)
