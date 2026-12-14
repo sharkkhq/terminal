@@ -51300,7 +51300,7 @@ end
 // @hydro-input kind=asm path=std/tui/vt.asm ver=1.0.0 blake3=b0fcf364e1923fb891cf643fd7509c929b4ae4dc6c5f44dd6a87f74d8a57088d
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=44f6fb6f43733d96ab1176b4b3fa7bba10dc82ce4c18f0c8f3ba4e030b498a8b
 // @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=0b3284373c9fca3ff2cc2210996057f47514aa514343d6bc880655de78fecd40
-// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=9072c2d5fb9c99ce4b9f3d070ffa57259e430224a04c25a1081b506a570e0ee1
+// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=6a65c61121ea30a5c502e86d7f939a1082e551185ac5ab4d42f0857407250797
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=2eb9bb42c428fee5727a0d53a4617cf72f134d6226c847fdc27272ac9fb88d21
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=88e5d5078bf52fed8b46c583985ea821d07b67608d165fe8b3f6a44c9e9bd539
 // @hydro-input kind=asm path=user/lib/gfx/font.asm ver=0.0.0 blake3=34faa10490a8e286482044c35e29e247234a54261602f4d6b5c58bd9727f6200
