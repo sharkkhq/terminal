@@ -696,6 +696,10 @@ region text, exec, align=16
                     movi @a0, proto.HANDLE_WINDOW
                     a1 = proto.REQUEST_TOGGLE_MAX
                     invoke window.request_state
+                elseif act:32 == core.ACTION_MINIMIZE then
+                    movi @a0, proto.HANDLE_WINDOW
+                    a1 = proto.REQUEST_MINIMIZE
+                    invoke window.request_state
                 elseif act:32 == core.ACTION_BEGIN_MOVE then
                     movi @a0, proto.HANDLE_WINDOW
                     a1 := pser

@@ -96,6 +96,7 @@ export const ACTION_CANCEL_TIMER: u32     = 11
 export const ACTION_COMMIT_PASTE: u32     = 12
 export const ACTION_COPY_LAST_OUTPUT: u32 = 13
 export const ACTION_RECONFIG_ZOOM: u32    = 14
+export const ACTION_MINIMIZE: u32         = 15
 
 // CSD chrome tracking ids
 const CHROME_NONE: u8        = 0
@@ -106,6 +107,7 @@ const CHROME_MENU: u8        = 4
 const CHROME_FIND: u8        = 5
 const CHROME_TAB_ADD: u8     = 6
 const CHROME_CLOSED_TABS: u8 = 7
+const CHROME_MINIMIZE: u8    = 8
 const CHROME_TAB_BASE: u8      = 10   // 10..13 = tab body 0..3
 const CHROME_TAB_CLOSE: u8     = 20   // 20..23 = tab close button 0..3
 const CHROME_SEARCH_NEXT: u8   = 30
@@ -260,6 +262,21 @@ struct ClosedTabEntry
     title:     [48]u8
 end
 
+struct HeaderGeom
+    close_x:    i32
+    min_x:      i32
+    max_x:      i32
+    cluster_x0: i32
+    cluster_x1: i32
+    cluster_y0: i32
+    cluster_y1: i32
+    menu_x:     i32
+    find_x:     i32
+    new_tab_x:  i32
+    title_x0:   i32
+    title_x1:   i32
+end
+
 export struct TabState
     parser:              vt.VtParser
     cells:               *Cell
@@ -386,6 +403,9 @@ export struct State
     chrome_hover:        u8
     chrome_press:        u8
     chrome_inside:       u8
+    chrome_cluster_hover: u8
+    win_ctrl_side:       u8
+    win_ctrl_order:      u8
     paste_dialog_open:   u8
     paste_risk_mask:     u8
     tab_ctx_open:        u8
@@ -393,6 +413,7 @@ export struct State
     closed_menu_open:    u8
     text_scale:          u8
     _pad1:               u8
+    _pad2:               u8
     paste_dialog_hover:  i32
     paste_pending_len:   u32
     // Context menus & popovers
@@ -1115,6 +1136,9 @@ region text
         st.chrome_hover = CHROME_NONE
         st.chrome_press = CHROME_NONE
         st.chrome_inside = 0
+        st.chrome_cluster_hover = 0
+        st.win_ctrl_side = 0
+        st.win_ctrl_order = 0
         st.paste_dialog_open = 0
         st.paste_risk_mask = 0
         st.paste_dialog_hover = -1
@@ -1311,6 +1335,18 @@ region text
         if ts > 2 then ts = 2 end
         if (ts as u8) ~= st.text_scale then
             st.text_scale = ts as u8
+            st.dirty_full = 1
+            st.dirty_header = 1
+        end
+        local wc_side: u8 = 0
+        if (cfg.flags & (proto.CFG_FLAG_WINCTRL_RIGHT as u32)) ~= 0 then
+            wc_side = 1
+        end
+        local wc_order: u32 = (cfg.flags & (proto.CFG_FLAG_WINCTRL_ORDER_MASK as u32)) >> (proto.CFG_FLAG_WINCTRL_ORDER_SHIFT as u32)
+        if wc_order > 5 then wc_order = 0 end
+        if wc_side ~= st.win_ctrl_side or (wc_order as u8) ~= st.win_ctrl_order then
+            st.win_ctrl_side = wc_side
+            st.win_ctrl_order = wc_order as u8
             st.dirty_full = 1
             st.dirty_header = 1
         end
@@ -3185,14 +3221,77 @@ region text
         out_tw[0] = tw
     end
 
+    // Single-source-of-truth HeaderBar geometry (logical pt) shared by hit-testing,
+    // painting, and Menu popover anchoring so coordinates can never drift.
+    function header_geom(st: *const State, out: *HeaderGeom)
+        local w: i32 = st.log_w
+        local s0: i32 = 12
+        if st.win_ctrl_side ~= 0 then
+            // Right mode: 52pt traffic-light cluster at w-64..w-12 (58x20pt hover rect w-67..w-9)
+            s0 = w - 64
+            out.cluster_x0 = w - 67
+            out.cluster_x1 = w - 9
+            out.menu_x = w - 98
+            out.find_x = w - 128
+            out.new_tab_x = w - 158
+            out.title_x0 = 12
+        else
+            // Left mode: 52pt traffic-light cluster at 12..64 (58x20pt hover rect 9..67)
+            s0 = 12
+            out.cluster_x0 = 9
+            out.cluster_x1 = 67
+            out.menu_x = w - 32
+            out.find_x = w - 62
+            out.new_tab_x = w - 92
+            out.title_x0 = 76
+        end
+        out.cluster_y0 = 10
+        out.cluster_y1 = 30
+
+        local s1: i32 = s0 + 20
+        local s2: i32 = s0 + 40
+        local ord: u8 = st.win_ctrl_order
+        if ord == 1 then
+            // Minimize, Maximize, Close
+            out.min_x = s0; out.max_x = s1; out.close_x = s2
+        elseif ord == 2 then
+            // Close, Maximize, Minimize
+            out.close_x = s0; out.max_x = s1; out.min_x = s2
+        elseif ord == 3 then
+            // Maximize, Minimize, Close
+            out.max_x = s0; out.min_x = s1; out.close_x = s2
+        elseif ord == 4 then
+            // Minimize, Close, Maximize
+            out.min_x = s0; out.close_x = s1; out.max_x = s2
+        elseif ord == 5 then
+            // Maximize, Close, Minimize
+            out.max_x = s0; out.close_x = s1; out.min_x = s2
+        else
+            // 0 (default): Close, Minimize, Maximize
+            out.close_x = s0; out.min_x = s1; out.max_x = s2
+        end
+
+        if tab_bar_visible(st) then
+            out.title_x1 = out.find_x - 8
+        else
+            out.title_x1 = out.new_tab_x - 8
+        end
+    end
+
     function hit_header_button(st: *const State, lx: i32, ly: i32): u8
-        // 1. 40 pt HeaderBar controls
+        local hg: HeaderGeom
+        header_geom(st, &hg)
+        // 1a. Traffic-light window controls (18x18pt hit targets at y = 11..29pt)
+        if ly >= 11 and ly < 29 then
+            if lx >= hg.close_x - 3 and lx < hg.close_x + 15 then return CHROME_CLOSE end
+            if lx >= hg.min_x - 3 and lx < hg.min_x + 15 then return CHROME_MINIMIZE end
+            if lx >= hg.max_x - 3 and lx < hg.max_x + 15 then return CHROME_MAXIMIZE end
+        end
+        // 1b. 40 pt HeaderBar toolbar controls (24x24pt at y = 8..32pt)
         if ly >= 8 and ly < 32 then
-            if lx >= 8 and lx < 32 then return CHROME_CLOSE end
-            if lx >= st.log_w - 32 and lx < st.log_w - 8 then return CHROME_MAXIMIZE end
-            if lx >= st.log_w - 62 and lx < st.log_w - 38 then return CHROME_MENU end
-            if lx >= st.log_w - 92 and lx < st.log_w - 68 then return CHROME_FIND end
-            if (not tab_bar_visible(st)) and lx >= st.log_w - 122 and lx < st.log_w - 98 then
+            if lx >= hg.menu_x and lx < hg.menu_x + 24 then return CHROME_MENU end
+            if lx >= hg.find_x and lx < hg.find_x + 24 then return CHROME_FIND end
+            if (not tab_bar_visible(st)) and lx >= hg.new_tab_x and lx < hg.new_tab_x + 24 then
                 return CHROME_HDR_NEW_TAB
             end
         end
@@ -3268,7 +3367,10 @@ region text
     end
 
     function menu_rect(st: *const State, out_x: *i32, out_y: *i32, out_h: *i32)
-        local mx: i32 = st.log_w - MENU_W_PT - 10
+        local hg: HeaderGeom
+        header_geom(st, &hg)
+        local mx: i32 = (hg.menu_x + 24) - MENU_W_PT
+        if mx + MENU_W_PT > st.log_w - 6 then mx = st.log_w - MENU_W_PT - 6 end
         if mx < 6 then mx = 6 end
         local mh: i32 = MENU_H_FULL_PT
         if st.follow_system_style ~= 0 then mh = MENU_H_COMPACT_PT end
@@ -3519,9 +3621,10 @@ region text
                 st.dirty_full = 1
                 leave_dirty = true
             end
-            if st.chrome_hover ~= CHROME_NONE or st.chrome_inside ~= 0 then
+            if st.chrome_hover ~= CHROME_NONE or st.chrome_inside ~= 0 or st.chrome_cluster_hover ~= 0 then
                 st.chrome_hover = CHROME_NONE
                 st.chrome_inside = 0
+                st.chrome_cluster_hover = 0
                 st.dirty_header = 1
                 leave_dirty = true
             end
@@ -3674,6 +3777,16 @@ region text
                 st.sb_hover = sb_h
                 motion.scrollbar_wake(&st.sb_anim, now_ns, 900000000)
                 st.dirty_full = 1
+                changed = true
+            end
+            local hg_mv: HeaderGeom
+            header_geom(st, &hg_mv)
+            local in_cluster: u8 = 0
+            if lx >= hg_mv.cluster_x0 and lx < hg_mv.cluster_x1 and ly >= hg_mv.cluster_y0 and ly < hg_mv.cluster_y1 then
+                in_cluster = 1
+            end
+            if st.chrome_cluster_hover ~= in_cluster then
+                st.chrome_cluster_hover = in_cluster
                 changed = true
             end
             if st.chrome_hover ~= btn then
@@ -4142,6 +4255,9 @@ region text
                     if pressed == CHROME_CLOSE then
                         out.action = ACTION_CLOSE
                         return
+                    elseif pressed == CHROME_MINIMIZE then
+                        out.action = ACTION_MINIMIZE
+                        return
                     elseif pressed == CHROME_MAXIMIZE then
                         out.action = ACTION_TOGGLE_MAX
                         return
@@ -4280,6 +4396,129 @@ region text
         surf.draw_rounded_box(surf_dst, &pill)
     end
 
+    function draw_traffic_light(st: *const State, surf_dst: *blit.BlitSurface, x_pt: i32, btn_id: u8, light: bool)
+        local sc: u32 = st.scale_q16
+        local dot_sz: i32 = math.scale_q16_min1(12, sc)
+        local x: i32 = math.scale_q16(x_pt, sc)
+        local y: i32 = (st.header_h_px - dot_sz) >> 1
+        local lit: bool = (st.focused ~= 0 or st.chrome_cluster_hover ~= 0)
+        local pressed: bool = (st.chrome_press == btn_id and st.chrome_inside ~= 0)
+
+        local fill_col: u32 = 0xFF484A50
+        local rim_col: u32 = 0xFF383A40
+        local glyph_col: u32 = 0
+        if not lit then
+            if light then
+                fill_col = 0xFFD4D4D6
+                rim_col = 0xFFBEBFC2
+            end
+        else
+            if btn_id == CHROME_CLOSE then
+                glyph_col = 0xDA4D0000
+                if pressed then
+                    fill_col = 0xFFBF4741
+                    rim_col = 0xFF9E3631
+                else
+                    fill_col = 0xFFFF5F57
+                    if light then rim_col = 0xFFE0443E else rim_col = 0xFFD1433C end
+                end
+            elseif btn_id == CHROME_MINIMIZE then
+                glyph_col = 0xDA5C3D00
+                if pressed then
+                    fill_col = 0xFFBF8D22
+                    rim_col = 0xFF9E7219
+                else
+                    fill_col = 0xFFFEBC2E
+                    if light then rim_col = 0xFFDEA123 else rim_col = 0xFFC9901E end
+                end
+            else
+                glyph_col = 0xDA004D0D
+                if pressed then
+                    fill_col = 0xFF1E9630
+                    rim_col = 0xFF157A23
+                else
+                    fill_col = 0xFF28C840
+                    if light then rim_col = 0xFF1AAB29 else rim_col = 0xFF189A26 end
+                end
+            end
+        end
+
+        local dot: surf.RoundedBoxSpec = {
+            x = x, y = y, width = dot_sz, height = dot_sz,
+            radius_px = dot_sz >> 1,
+            _pad = 0,
+            fill_top = fill_col,
+            fill_bottom = fill_col,
+            border_color = rim_col,
+            highlight_color = 0,
+        }
+        surf.draw_bordered_box(surf_dst, &dot)
+
+        if st.chrome_cluster_hover == 0 or glyph_col == 0 then
+            return
+        end
+
+        local t: i32 = math.scale_q16_min1(1, sc)
+        local span: i32 = math.scale_q16_min1(6, sc)
+        if span < 4 then span = 4 end
+        if t * 2 >= span then t = 1 end
+        local gx: i32 = x + ((dot_sz - span) >> 1)
+        local gy: i32 = y + ((dot_sz - span) >> 1)
+
+        if btn_id == CHROME_CLOSE then
+            // Crisp integer-centered diagonal '×' with zero double-alpha overlap
+            local denom: u64 = (span - 1) as u64
+            local travel: u64 = (span - t) as u64
+            local r: i32 = 0
+            while r < span do
+                local off: i32 = math.divide_unsigned_64((r as u64) * travel, denom) as i32
+                local xa0: i32 = gx + off
+                local xa1: i32 = xa0 + t
+                local xb0: i32 = gx + (span - t) - off
+                local xb1: i32 = xb0 + t
+                if xa1 >= xb0 and xb1 >= xa0 then
+                    local m0: i32 = xa0
+                    if xb0 < m0 then m0 = xb0 end
+                    local m1: i32 = xa1
+                    if xb1 > m1 then m1 = xb1 end
+                    fill_linear_rect(surf_dst, m0, gy + r, m1 - m0, 1, glyph_col)
+                else
+                    fill_linear_rect(surf_dst, xa0, gy + r, t, 1, glyph_col)
+                    fill_linear_rect(surf_dst, xb0, gy + r, t, 1, glyph_col)
+                end
+                r += 1
+            end
+        elseif btn_id == CHROME_MINIMIZE then
+            // Crisp integer-centered horizontal '−'
+            local my: i32 = y + ((dot_sz - t) >> 1)
+            fill_linear_rect(surf_dst, gx, my, span, t, glyph_col)
+        else
+            if st.maximized ~= 0 then
+                // Crisp integer-centered hollow restore square (4 non-overlapping sides)
+                fill_linear_rect(surf_dst, gx, gy, span, t, glyph_col)
+                fill_linear_rect(surf_dst, gx, gy + span - t, span, t, glyph_col)
+                local inner_h: i32 = span - (t * 2)
+                if inner_h > 0 then
+                    fill_linear_rect(surf_dst, gx, gy + t, t, inner_h, glyph_col)
+                    fill_linear_rect(surf_dst, gx + span - t, gy + t, t, inner_h, glyph_col)
+                end
+            else
+                // Crisp integer-centered '+' (split vertical bar avoids center double-blend)
+                local mx: i32 = x + ((dot_sz - t) >> 1)
+                local my: i32 = y + ((dot_sz - t) >> 1)
+                fill_linear_rect(surf_dst, gx, my, span, t, glyph_col)
+                if my > gy then
+                    fill_linear_rect(surf_dst, mx, gy, t, my - gy, glyph_col)
+                end
+                local bot_y: i32 = my + t
+                local bot_h: i32 = (gy + span) - bot_y
+                if bot_h > 0 then
+                    fill_linear_rect(surf_dst, mx, bot_y, t, bot_h, glyph_col)
+                end
+            end
+        end
+    end
+
     function paint_header(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
         local sc: u32 = st.scale_q16
         local hh: i32 = st.header_h_px
@@ -4299,66 +4538,20 @@ region text
             fill_linear_rect(surf_dst, 0, hh - border_h, nw, border_h, scm.hb_border)
         end
 
+        local hg: HeaderGeom
+        header_geom(st, &hg)
+
         local btn_sz: i32 = math.scale_q16_min1(24, sc)
         local btn_y: i32 = (hh - btn_sz) >> 1
         local icon_sz: i32 = math.scale_q16_min1(16, sc)
 
-        // 1. Close button (Start / Left)
-        local cx: i32 = math.scale_q16(8, sc)
-        if st.chrome_hover == CHROME_CLOSE or (st.chrome_press == CHROME_CLOSE and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, cx, btn_y, btn_sz, st.chrome_press == CHROME_CLOSE and st.chrome_inside ~= 0, light)
-        end
-        local cib: IconBox
-        cib.x = cx + ((btn_sz - icon_sz) >> 1)
-        cib.y = btn_y + ((btn_sz - icon_sz) >> 1)
-        cib.size = icon_sz
-        cib.tint = scm.hb_fg
-        if not draw_icon(surf_dst, res, "window-close-symbolic", 21, &cib) then
-            local ls_x: LabelSpec
-            ls_x.face = font.FACE_SANS_SEMIBOLD as u32
-            ls_x.ppem_q6 = chrome_ppem(st, 13)
-            ls_x.x = cx
-            ls_x.y = btn_y
-            ls_x.w = btn_sz
-            ls_x.h = btn_sz
-            ls_x.fg = scm.hb_fg
-            ls_x.align = 1
-            draw_label(surf_dst, res, &ls_x, "x", 1)
-        end
+        // 1. Traffic-light window controls (Close, Minimize, Maximize)
+        draw_traffic_light(st, surf_dst, hg.close_x, CHROME_CLOSE, light)
+        draw_traffic_light(st, surf_dst, hg.min_x, CHROME_MINIMIZE, light)
+        draw_traffic_light(st, surf_dst, hg.max_x, CHROME_MAXIMIZE, light)
 
-        // 2. Maximize / Restore button (End / Outermost right)
-        local mx: i32 = math.scale_q16(st.log_w - 32, sc)
-        if st.chrome_hover == CHROME_MAXIMIZE or (st.chrome_press == CHROME_MAXIMIZE and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, mx, btn_y, btn_sz, st.chrome_press == CHROME_MAXIMIZE and st.chrome_inside ~= 0, light)
-        end
-        local mib: IconBox
-        mib.x = mx + ((btn_sz - icon_sz) >> 1)
-        mib.y = btn_y + ((btn_sz - icon_sz) >> 1)
-        mib.size = icon_sz
-        mib.tint = scm.hb_fg
-        local drew_max: bool = false
-        if st.maximized ~= 0 then
-            drew_max = draw_icon(surf_dst, res, "window-restore-symbolic", 23, &mib)
-        else
-            drew_max = draw_icon(surf_dst, res, "window-maximize-symbolic", 24, &mib)
-        end
-        if not drew_max then
-            local bsq: surf.RoundedBoxSpec
-            bsq.x = mib.x + 2
-            bsq.y = mib.y + 2
-            bsq.width = icon_sz - 4
-            bsq.height = icon_sz - 4
-            bsq.radius_px = 1
-            bsq._pad = 0
-            bsq.fill_top = 0
-            bsq.fill_bottom = 0
-            bsq.border_color = scm.hb_fg
-            bsq.highlight_color = 0
-            surf.draw_bordered_box(surf_dst, &bsq)
-        end
-
-        // 3. Settings Popover button (open-menu-symbolic)
-        local gx: i32 = math.scale_q16(st.log_w - 62, sc)
+        // 2. Settings Popover button (open-menu-symbolic)
+        local gx: i32 = math.scale_q16(hg.menu_x, sc)
         if st.menu_open ~= 0 or st.chrome_hover == CHROME_MENU or (st.chrome_press == CHROME_MENU and st.chrome_inside ~= 0) then
             draw_circle_btn_bg(surf_dst, gx, btn_y, btn_sz, st.menu_open ~= 0 or (st.chrome_press == CHROME_MENU and st.chrome_inside ~= 0), light)
         end
@@ -4378,8 +4571,8 @@ region text
             blit.fill_rect(surf_dst, bx, by0 + step * 2, bar_w, bar_h, scm.hb_fg)
         end
 
-        // 4. Find Toggle button (edit-find-symbolic)
-        local fx: i32 = math.scale_q16(st.log_w - 92, sc)
+        // 3. Find Toggle button (edit-find-symbolic)
+        local fx: i32 = math.scale_q16(hg.find_x, sc)
         if st.search_open ~= 0 or st.chrome_hover == CHROME_FIND or (st.chrome_press == CHROME_FIND and st.chrome_inside ~= 0) then
             draw_circle_btn_bg(surf_dst, fx, btn_y, btn_sz, st.search_open ~= 0 or (st.chrome_press == CHROME_FIND and st.chrome_inside ~= 0), light)
         end
@@ -4401,11 +4594,9 @@ region text
             draw_label(surf_dst, res, &ls_f, "?", 1)
         end
 
-        // 5. Conditional HeaderBar `+` New Tab button (ONLY when TabBar is auto-hidden on 1 tab!)
-        local right_limit: i32 = fx - math.scale_q16(8, sc)
+        // 4. Conditional HeaderBar `+` New Tab button (ONLY when TabBar is auto-hidden on 1 tab!)
         if not tab_bar_visible(st) then
-            local nx: i32 = math.scale_q16(st.log_w - 122, sc)
-            right_limit = nx - math.scale_q16(8, sc)
+            local nx: i32 = math.scale_q16(hg.new_tab_x, sc)
             if st.chrome_hover == CHROME_HDR_NEW_TAB or (st.chrome_press == CHROME_HDR_NEW_TAB and st.chrome_inside ~= 0) then
                 draw_circle_btn_bg(surf_dst, nx, btn_y, btn_sz, st.chrome_press == CHROME_HDR_NEW_TAB and st.chrome_inside ~= 0, light)
             end
@@ -4430,9 +4621,10 @@ region text
             end
         end
 
-        // 6. Strictly Centered Bold Title (OSC / "Terminal")
+        // 5. Strictly Centered Bold Title (OSC / "Terminal")
         if (res.fonts as u64) ~= 0 and st.title_len > 0 then
-            local min_x: i32 = cx + btn_sz + math.scale_q16(8, sc)
+            local min_x: i32 = math.scale_q16(hg.title_x0, sc)
+            local right_limit: i32 = math.scale_q16(hg.title_x1, sc)
             if right_limit > min_x then
                 local ppem_t: u32 = chrome_ppem(st, 13)
                 local dp_m: font.DrawParams
