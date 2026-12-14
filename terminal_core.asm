@@ -51289,7 +51289,7 @@ _hstr_46759:
     byte "Paste Anyway", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=de9c7a00c164272bf6e890ae33bf83770af83aa94817edc046037836710fb67e target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=422c841dcd3f3912f40b39f06df6c5f2949eeb40a6deadd611cc2d8aa8c863bd target=portable
 // @hydro-input kind=asm path=config.asm ver=0.0.0 blake3=f2169ce9fecf29837213d9f0b6ab4e952ba610d22d06bf0b21161c61b13ee76b
 // @hydro-input kind=asm path=src/l0_abi/dev_types.asm ver=0.0.0 blake3=8286cabaedaf6e573378e7fb3352caaae4163851782b709273c33162c6249a3f
 // @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=16c935687b53547d24bfe4bc9b273b8ec3a05d8821a9e9f5df9da35b25ba85af
@@ -51300,7 +51300,7 @@ end
 // @hydro-input kind=asm path=std/tui/vt.asm ver=1.0.0 blake3=b0fcf364e1923fb891cf643fd7509c929b4ae4dc6c5f44dd6a87f74d8a57088d
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=44f6fb6f43733d96ab1176b4b3fa7bba10dc82ce4c18f0c8f3ba4e030b498a8b
 // @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=0b3284373c9fca3ff2cc2210996057f47514aa514343d6bc880655de78fecd40
-// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=a3731a3960d35cc9382e49f42eb98af8d555cf0c2dc11c5bac97a43077bbfa86
+// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=9072c2d5fb9c99ce4b9f3d070ffa57259e430224a04c25a1081b506a570e0ee1
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=2eb9bb42c428fee5727a0d53a4617cf72f134d6226c847fdc27272ac9fb88d21
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=88e5d5078bf52fed8b46c583985ea821d07b67608d165fe8b3f6a44c9e9bd539
 // @hydro-input kind=asm path=user/lib/gfx/font.asm ver=0.0.0 blake3=34faa10490a8e286482044c35e29e247234a54261602f4d6b5c58bd9727f6200

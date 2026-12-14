@@ -38,6 +38,7 @@ import "user/lib/gfx/font.asm" as font
 import "user/vex/vector.asm" as vector
 import "user/lib/emerald/protocol.asm" as proto
 import "user/lib/emerald/client.asm" as window
+import "user/lib/emerald/menu.asm" as gmenu
 import "user/lib/emerald/runtime.asm" as rt
 import "user/apps/terminal/terminal_core.asm" as core
 
@@ -107,6 +108,43 @@ region rodata, alloc, align=8
     str_term_dir_path:  byte "Settings/Terminal", 0
     str_term_toml_path: byte "Settings/Terminal/config.toml", 0
     str_shell_toml_p:   byte "Settings/shell.toml", 0
+    // Global Menu strings (Terminal / Shell / Edit / View / Window)
+    sm_term:     byte "Terminal"
+    sm_prefs:    byte "Preferences..."
+    sm_sc_prefs: byte "Ctrl+,"
+    sm_hide:     byte "Minimize Terminal"
+    sm_sc_hide:  byte "Ctrl+M"
+    sm_quit:     byte "Quit Terminal"
+    sm_sc_quit:  byte "Ctrl+Q"
+    sm_shell:    byte "Shell"
+    sm_newwin:   byte "New Window"
+    sm_sc_nwin:  byte "Ctrl+Shift+N"
+    sm_newtab:   byte "New Tab"
+    sm_sc_ntab:  byte "Ctrl+Shift+T"
+    sm_clstab:   byte "Close Tab"
+    sm_sc_ctab:  byte "Ctrl+Shift+W"
+    sm_clswin:   byte "Close Window"
+    sm_edit:     byte "Edit"
+    sm_copy:     byte "Copy"
+    sm_sc_copy:  byte "Ctrl+Shift+C"
+    sm_paste:    byte "Paste"
+    sm_sc_paste: byte "Ctrl+Shift+V"
+    sm_find:     byte "Find..."
+    sm_sc_find:  byte "Ctrl+Shift+F"
+    sm_clear:    byte "Clear Scrollback"
+    sm_sc_clr:   byte "Ctrl+Shift+K"
+    sm_view:     byte "View"
+    sm_zin:      byte "Zoom In"
+    sm_sc_zin:   byte "Ctrl++"
+    sm_zout:     byte "Zoom Out"
+    sm_sc_zout:  byte "Ctrl+-"
+    sm_zrst:     byte "Actual Size"
+    sm_sc_zrst:  byte "Ctrl+0"
+    sm_full:     byte "Toggle Maximize"
+    sm_sc_full:  byte "F11"
+    sm_win:      byte "Window"
+    sm_min:      byte "Minimize"
+    sm_max:      byte "Maximize / Restore"
 
     emit unicode.rodata
     emit deflate.rodata
@@ -145,6 +183,12 @@ region bss, write, nobits, align=16
     chan_desc:       reserve u8[ipc.ChanMsgDesc.SIZE]
     ctl_frame:       reserve u8[pcon.ConCtrlFrame.SIZE]
     toml_io_buf:     reserve u8[16384]
+    gm_builder:      reserve u8[gmenu.MenuBuilder.SIZE]
+    gm_secs:         reserve u8[8 * proto.GlobalMenuSection.SIZE]
+    gm_items:        reserve u8[32 * proto.GlobalMenuItem.SIZE]
+    gm_strs:         reserve u8[1024]
+    gm_out:          reserve u8[2048]
+    synth_key_ev:    reserve u8[proto.KeyEvent.SIZE]
 end
 
 // ============================================================================
@@ -335,11 +379,230 @@ contract handle_window_event
     stack_net 0
 end
 
+contract publish_global_menu
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 4352
+    stack_net 0
+end
+
 // ============================================================================
 // Executable Code
 // ============================================================================
 
 region text, exec, align=16
+
+    // publish_global_menu() — registers Terminal's native macOS-style Global Menu ("GMNU" v1)
+    align 4
+    publish_global_menu:
+        do
+            let b @ abi.s0
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, t0 @ abi.t0
+            frame save abi.lr, abi.s0, align 16
+                addr @b, gm_builder
+                addr @t0, gm_secs
+                mem64[b + gmenu.MenuBuilder.sections_ptr] = t0
+                t0 = 8
+                mem32[b + gmenu.MenuBuilder.sections_cap] = t0:32
+                addr @t0, gm_items
+                mem64[b + gmenu.MenuBuilder.items_ptr] = t0
+                t0 = 32
+                mem32[b + gmenu.MenuBuilder.items_cap] = t0:32
+                addr @t0, gm_strs
+                mem64[b + gmenu.MenuBuilder.strings_ptr] = t0
+                t0 = 1024
+                mem32[b + gmenu.MenuBuilder.strings_cap] = t0:32
+                a0 := b
+                invoke gmenu.builder_reset
+
+                // 1. Terminal (bold primary app menu)
+                a0 := b
+                addr @a1, sm_term
+                a2 = 8
+                a3 = proto.MENU_SEC_APP_TITLE
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_PREFERENCES
+                addr @a2, sm_prefs
+                a3 = 14
+                addr @a4, sm_sc_prefs
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_HIDE
+                addr @a2, sm_hide
+                a3 = 17
+                addr @a4, sm_sc_hide
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_QUIT
+                addr @a2, sm_quit
+                a3 = 13
+                addr @a4, sm_sc_quit
+                movi @a5, (((proto.MENU_ITEM_ENABLED | proto.MENU_ITEM_DESTRUCTIVE) << 32) | 6)
+                invoke gmenu.builder_add_item
+
+                // 2. Shell
+                a0 := b
+                addr @a1, sm_shell
+                a2 = 5
+                a3 = 0
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_NEW_WINDOW
+                addr @a2, sm_newwin
+                a3 = 10
+                addr @a4, sm_sc_nwin
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_NEW_TAB
+                addr @a2, sm_newtab
+                a3 = 7
+                addr @a4, sm_sc_ntab
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_CUSTOM_BASE + 1
+                addr @a2, sm_clstab
+                a3 = 9
+                addr @a4, sm_sc_ctab
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_CLOSE_WINDOW
+                addr @a2, sm_clswin
+                a3 = 12
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
+                invoke gmenu.builder_add_item
+
+                // 3. Edit
+                a0 := b
+                addr @a1, sm_edit
+                a2 = 4
+                a3 = 0
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_COPY
+                addr @a2, sm_copy
+                a3 = 4
+                addr @a4, sm_sc_copy
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_PASTE
+                addr @a2, sm_paste
+                a3 = 5
+                addr @a4, sm_sc_paste
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_FIND
+                addr @a2, sm_find
+                a3 = 7
+                addr @a4, sm_sc_find
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_CUSTOM_BASE + 2
+                addr @a2, sm_clear
+                a3 = 16
+                addr @a4, sm_sc_clr
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 12)
+                invoke gmenu.builder_add_item
+
+                // 4. View
+                a0 := b
+                addr @a1, sm_view
+                a2 = 4
+                a3 = 0
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_ZOOM_IN
+                addr @a2, sm_zin
+                a3 = 7
+                addr @a4, sm_sc_zin
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_ZOOM_OUT
+                addr @a2, sm_zout
+                a3 = 8
+                addr @a4, sm_sc_zout
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_ZOOM_RESET
+                addr @a2, sm_zrst
+                a3 = 11
+                addr @a4, sm_sc_zrst
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_FULLSCREEN
+                addr @a2, sm_full
+                a3 = 15
+                addr @a4, sm_sc_full
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 3)
+                invoke gmenu.builder_add_item
+
+                // 5. Window
+                a0 := b
+                addr @a1, sm_win
+                a2 = 6
+                a3 = 0
+                invoke gmenu.builder_begin_menu
+                a0 := b
+                a1 = proto.MENU_ACT_MINIMIZE
+                addr @a2, sm_min
+                a3 = 8
+                addr @a4, sm_sc_hide
+                movi @a5, ((proto.MENU_ITEM_ENABLED << 32) | 6)
+                invoke gmenu.builder_add_item
+                a0 := b
+                a1 = proto.MENU_ACT_ZOOM_WINDOW
+                addr @a2, sm_max
+                a3 = 18
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
+                invoke gmenu.builder_add_item
+                a0 := b
+                invoke gmenu.builder_add_separator
+                a0 := b
+                a1 = proto.MENU_ACT_CLOSE_WINDOW
+                addr @a2, sm_clswin
+                a3 = 12
+                a4 = 0
+                movi @a5, (proto.MENU_ITEM_ENABLED << 32)
+                invoke gmenu.builder_add_item
+
+                a0 := b
+                addr @a1, gm_out
+                a2 = 2048
+                invoke gmenu.builder_finish
+                if r0 >u 0 then
+                    a2 := r0
+                    movi @a0, proto.HANDLE_WINDOW
+                    addr @a1, gm_out
+                    invoke window.set_menu
+                end
+            end
+            ret
+        end
 
     // init_assets() — maps optional Slot 4 (fonts.glyf) and Slot 5 (icons.vpk)
     align 4
@@ -2039,6 +2302,99 @@ region text, exec, align=16
                         end
                     end
 
+                elseif kind == proto.EVENT_MENU_ACTION then
+                    a1:32 = mem32[bufp + proto.Header.serial]
+                    if a1:32 == proto.MENU_ACT_QUIT then
+                        movi @a0, proto.HANDLE_WINDOW
+                        invoke window.close
+                        addr @t0, rstate
+                        t1 = 1
+                        mem32[t0 + RuntimeState.should_exit] = t1:32
+                    elseif a1:32 == proto.MENU_ACT_CLOSE_WINDOW then
+                        movi @a0, proto.HANDLE_WINDOW
+                        invoke window.close
+                        addr @t0, rstate
+                        t1 = 1
+                        mem32[t0 + RuntimeState.should_exit] = t1:32
+                    elseif a1:32 == proto.MENU_ACT_HIDE then
+                        movi @a0, proto.HANDLE_WINDOW
+                        a1 = proto.REQUEST_MINIMIZE
+                        invoke window.request_state
+                    elseif a1:32 == proto.MENU_ACT_MINIMIZE then
+                        movi @a0, proto.HANDLE_WINDOW
+                        a1 = proto.REQUEST_MINIMIZE
+                        invoke window.request_state
+                    elseif a1:32 == proto.MENU_ACT_FULLSCREEN then
+                        movi @a0, proto.HANDLE_WINDOW
+                        a1 = proto.REQUEST_TOGGLE_MAX
+                        invoke window.request_state
+                    elseif a1:32 == proto.MENU_ACT_ZOOM_WINDOW then
+                        movi @a0, proto.HANDLE_WINDOW
+                        a1 = proto.REQUEST_TOGGLE_MAX
+                        invoke window.request_state
+                    elseif a1:32 == proto.MENU_ACT_NEW_WINDOW then
+                        invoke request_new_window
+                    else
+                        // Synthesize matching Terminal shortcut KeyEvent into core.on_key (zero duplication!)
+                        a2 = 0
+                        a3 = 0
+                        if a1:32 == proto.MENU_ACT_PREFERENCES then
+                            a2 = 0x36
+                            a3 = devt.MOD_CTRL
+                        elseif a1:32 == proto.MENU_ACT_NEW_TAB then
+                            a2 = 0x17
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_CUSTOM_BASE + 1 then
+                            a2 = 0x1A
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_COPY then
+                            a2 = 0x06
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_PASTE then
+                            a2 = 0x19
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_FIND then
+                            a2 = 0x09
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_CUSTOM_BASE + 2 then
+                            a2 = 0x0E
+                            a3 = devt.MOD_CTRL | devt.MOD_SHIFT
+                        elseif a1:32 == proto.MENU_ACT_ZOOM_IN then
+                            a2 = 0x2E
+                            a3 = devt.MOD_CTRL
+                        elseif a1:32 == proto.MENU_ACT_ZOOM_OUT then
+                            a2 = 0x2D
+                            a3 = devt.MOD_CTRL
+                        elseif a1:32 == proto.MENU_ACT_ZOOM_RESET then
+                            a2 = 0x27
+                            a3 = devt.MOD_CTRL
+                        end
+                        if a2 ~= 0 then
+                            addr @t0, synth_key_ev
+                            mem32[t0 + proto.KeyEvent.hid_code] = a2:32
+                            t1 = 0
+                            mem32[t0 + proto.KeyEvent.utf32] = t1:32
+                            mem32[t0 + proto.KeyEvent.modifiers] = a3:32
+                            t1 = devt.KEY_DOWN
+                            mem32[t0 + proto.KeyEvent.key_flags] = t1:32
+                            invoke usys.u_clock_monotonic
+                            addr @t0, synth_key_ev
+                            mem64[t0 + proto.KeyEvent.timestamp_ns] = r0
+
+                            addr @a0, term_state
+                            addr @a1, synth_key_ev
+                            addr @a2, key_tx_buf
+                            addr_stack @a3, frame.pout
+                            invoke core.on_key
+
+                            addr_stack @t0, frame.pout
+                            a0:32 = mem32[t0 + core.PointerOutcome.action]
+                            a1:32 = mem32[t0 + core.PointerOutcome.aux]
+                            a2 = 0
+                            invoke dispatch_outcome
+                        end
+                    end
+
                 elseif kind == proto.EVENT_CLOSE_REQUESTED then
                     movi @a0, proto.HANDLE_WINDOW
                     invoke window.close
@@ -2216,6 +2572,7 @@ region text, exec, align=16
 
             movi @a0, proto.HANDLE_WINDOW
             invoke window.open
+            invoke publish_global_menu
 
             // 5. Single-Port Blocking Event Loop (0% Idle CPU)
         .wait_loop:
@@ -2395,6 +2752,7 @@ region text, exec, align=16
     emit font.text
     emit vector.text
     emit window.text
+    emit gmenu.text
     emit rt.text
     emit core.text
 end
