@@ -4458,65 +4458,15 @@ region text
             return
         end
 
-        local t: i32 = math.scale_q16_min1(1, sc)
-        local span: i32 = math.scale_q16_min1(6, sc)
-        if span < 4 then span = 4 end
-        if t * 2 >= span then t = 1 end
-        local gx: i32 = x + ((dot_sz - span) >> 1)
-        local gy: i32 = y + ((dot_sz - span) >> 1)
-
+        local gkind: u32 = surf.TRAFFIC_GLYPH_MAXIMIZE
         if btn_id == CHROME_CLOSE then
-            // Crisp integer-centered diagonal '×' with zero double-alpha overlap
-            local denom: u64 = (span - 1) as u64
-            local travel: u64 = (span - t) as u64
-            local r: i32 = 0
-            while r < span do
-                local off: i32 = math.divide_unsigned_64((r as u64) * travel, denom) as i32
-                local xa0: i32 = gx + off
-                local xa1: i32 = xa0 + t
-                local xb0: i32 = gx + (span - t) - off
-                local xb1: i32 = xb0 + t
-                if xa1 >= xb0 and xb1 >= xa0 then
-                    local m0: i32 = xa0
-                    if xb0 < m0 then m0 = xb0 end
-                    local m1: i32 = xa1
-                    if xb1 > m1 then m1 = xb1 end
-                    fill_linear_rect(surf_dst, m0, gy + r, m1 - m0, 1, glyph_col)
-                else
-                    fill_linear_rect(surf_dst, xa0, gy + r, t, 1, glyph_col)
-                    fill_linear_rect(surf_dst, xb0, gy + r, t, 1, glyph_col)
-                end
-                r += 1
-            end
+            gkind = surf.TRAFFIC_GLYPH_CLOSE
         elseif btn_id == CHROME_MINIMIZE then
-            // Crisp integer-centered horizontal '−'
-            local my: i32 = y + ((dot_sz - t) >> 1)
-            fill_linear_rect(surf_dst, gx, my, span, t, glyph_col)
-        else
-            if st.maximized ~= 0 then
-                // Crisp integer-centered hollow restore square (4 non-overlapping sides)
-                fill_linear_rect(surf_dst, gx, gy, span, t, glyph_col)
-                fill_linear_rect(surf_dst, gx, gy + span - t, span, t, glyph_col)
-                local inner_h: i32 = span - (t * 2)
-                if inner_h > 0 then
-                    fill_linear_rect(surf_dst, gx, gy + t, t, inner_h, glyph_col)
-                    fill_linear_rect(surf_dst, gx + span - t, gy + t, t, inner_h, glyph_col)
-                end
-            else
-                // Crisp integer-centered '+' (split vertical bar avoids center double-blend)
-                local mx: i32 = x + ((dot_sz - t) >> 1)
-                local my: i32 = y + ((dot_sz - t) >> 1)
-                fill_linear_rect(surf_dst, gx, my, span, t, glyph_col)
-                if my > gy then
-                    fill_linear_rect(surf_dst, mx, gy, t, my - gy, glyph_col)
-                end
-                local bot_y: i32 = my + t
-                local bot_h: i32 = (gy + span) - bot_y
-                if bot_h > 0 then
-                    fill_linear_rect(surf_dst, mx, bot_y, t, bot_h, glyph_col)
-                end
-            end
+            gkind = surf.TRAFFIC_GLYPH_MINIMIZE
+        elseif st.maximized ~= 0 then
+            gkind = surf.TRAFFIC_GLYPH_RESTORE
         end
+        surf.draw_traffic_light_glyph(surf_dst, x, y, dot_sz, gkind, glyph_col)
     end
 
     function paint_header(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
