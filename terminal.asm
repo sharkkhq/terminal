@@ -40,6 +40,7 @@ import "user/lib/emerald/protocol.asm" as proto
 import "user/lib/emerald/client.asm" as window
 import "user/lib/emerald/menu.asm" as gmenu
 import "user/lib/emerald/runtime.asm" as rt
+import "user/emerald/common/panel_ui.asm" as ui
 import "user/apps/terminal/terminal_core.asm" as core
 
 export _start
@@ -170,6 +171,7 @@ region rodata, alloc, align=8
     emit vector.rodata
     emit shcfg.rodata
     emit tcfg.rodata
+    emit ui.rodata
     emit core.rodata
 end
 
@@ -756,7 +758,7 @@ region text, exec, align=16
                 a5 = 0
                 invoke usys.u_syscall5
 
-                // Open 520x440 pt pure-CSD Preferences window
+                // Open 720x540 pt resizable pure-CSD Preferences window
                 addr @a1, open_req
                 a0 = 0
                 t0 = 0
@@ -772,11 +774,11 @@ region text, exec, align=16
                 mem32[a1 + proto.OpenRequest.width] = t0:32
                 t0 = core.PREFS_WIN_H_PT
                 mem32[a1 + proto.OpenRequest.height] = t0:32
-                t0 = 480
+                t0 = core.PREFS_MIN_W_PT
                 mem32[a1 + proto.OpenRequest.min_width] = t0:32
-                t0 = 400
+                t0 = core.PREFS_MIN_H_PT
                 mem32[a1 + proto.OpenRequest.min_height] = t0:32
-                t0 = proto.FLAG_CLOSABLE | proto.FLAG_PREMUL_ALPHA | proto.FLAG_ROUNDED_CLIP
+                t0 = proto.FLAG_RESIZABLE | proto.FLAG_MAXIMIZABLE | proto.FLAG_CLOSABLE | proto.FLAG_PREMUL_ALPHA | proto.FLAG_ROUNDED_CLIP
                 mem32[a1 + proto.OpenRequest.surface_flags] = t0:32
                 t0 = 20
                 mem32[a1 + proto.OpenRequest.title_len] = t0:32
@@ -2945,6 +2947,10 @@ region text, exec, align=16
                     t1:32 = mem32[t0 + core.PointerOutcome.action]
                     if t1:32 == core.ACTION_CLOSE_PREFS then
                         invoke close_prefs_window
+                    elseif t1:32 == core.ACTION_TOGGLE_MAX then
+                        a0 := pch
+                        a1 = proto.REQUEST_TOGGLE_MAX
+                        invoke window.request_state
                     elseif t1:32 == core.ACTION_MINIMIZE then
                         a0 := pch
                         a1 = proto.REQUEST_MINIMIZE
@@ -2953,6 +2959,11 @@ region text, exec, align=16
                         a0 := pch
                         a1:32 = mem32[bufp + proto.PointerEvent.press_serial]
                         invoke window.begin_move
+                    elseif t1:32 == core.ACTION_BEGIN_RESIZE then
+                        a0 := pch
+                        a1:32 = mem32[bufp + proto.PointerEvent.press_serial]
+                        a2:32 = mem32[t0 + core.PointerOutcome.aux]
+                        invoke window.begin_resize
                     elseif t1:32 == core.ACTION_RECONFIG_METRICS then
                         addr @a0, term_state
                         addr @t0, render_res
@@ -3382,5 +3393,6 @@ region text, exec, align=16
     emit window.text
     emit gmenu.text
     emit rt.text
+    emit ui.text
     emit core.text
 end

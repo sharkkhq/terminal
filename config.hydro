@@ -47,7 +47,7 @@ export struct TerminalConfig
     unsafe_paste_alert:  u8
     auto_hide_tab_bar:   u8
     dim_unfocused_panes: u8
-    _pad0:               u8
+    alt_changes_tab:     u8
     _pad1:               u8
     _pad2:               u8
     profiles:            [12]ProfileDef
@@ -322,7 +322,7 @@ region text
         cfg.unsafe_paste_alert = 1
         cfg.auto_hide_tab_bar = 0
         cfg.dim_unfocused_panes = 1
-        cfg._pad0 = 0
+        cfg.alt_changes_tab = 1
         cfg._pad1 = 0
         cfg._pad2 = 0
 
@@ -387,20 +387,28 @@ region text
         return dst_i as i32
     end
 
-    export function delete_active_profile(cfg: *TerminalConfig): bool
-        if cfg.profile_count <= 1 then return false end
-        local idx: u32 = cfg.active_profile
-        if idx >= cfg.profile_count then idx = 0 end
+    export function delete_profile_at(cfg: *TerminalConfig, idx: u32): bool
+        if cfg.profile_count <= 1 or idx >= cfg.profile_count then return false end
         local i: u32 = idx
         while i + 1 < cfg.profile_count do
             copy_profile(&cfg.profiles[i], &cfg.profiles[i + 1])
             i += 1
         end
         cfg.profile_count -= 1
-        if cfg.active_profile >= cfg.profile_count then
-            cfg.active_profile = cfg.profile_count - 1
+        if cfg.active_profile == idx then
+            if cfg.active_profile >= cfg.profile_count then
+                cfg.active_profile = cfg.profile_count - 1
+            end
+        elseif cfg.active_profile > idx then
+            cfg.active_profile -= 1
         end
         return true
+    end
+
+    export function delete_active_profile(cfg: *TerminalConfig): bool
+        local idx: u32 = cfg.active_profile
+        if idx >= cfg.profile_count then idx = 0 end
+        return delete_profile_at(cfg, idx)
     end
 
     function parse_ansi_key(kp: *const u8, kl: u32): i32
@@ -548,6 +556,7 @@ region text
                     elseif str_eq_ci(kp, kl, "unsafe_paste_alert", 18) then cfg.unsafe_paste_alert = b
                     elseif str_eq_ci(kp, kl, "auto_hide_tab_bar", 17) then cfg.auto_hide_tab_bar = b
                     elseif str_eq_ci(kp, kl, "dim_unfocused_panes", 19) then cfg.dim_unfocused_panes = b
+                    elseif str_eq_ci(kp, kl, "alt_changes_tab", 15) then cfg.alt_changes_tab = b
                     end
                 elseif sec == SEC_SCHEME and cur_si >= 0 then
                     if str_eq_ci(kp, kl, "light", 5) then
@@ -589,6 +598,8 @@ region text
         p = append_bool(dst, p, cap, cfg.unsafe_paste_alert)
         p = append_bytes(dst, p, cap, "auto_hide_tab_bar = ", 20)
         p = append_bool(dst, p, cap, cfg.auto_hide_tab_bar)
+        p = append_bytes(dst, p, cap, "alt_changes_tab = ", 18)
+        p = append_bool(dst, p, cap, cfg.alt_changes_tab)
 
         local i: u32 = 0
         while i < cfg.profile_count do

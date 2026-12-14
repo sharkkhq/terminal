@@ -16,6 +16,7 @@ import "user/lib/emerald/protocol.asm" as proto
 import "src/l0_abi/dev_types.asm" as devt
 import "user/apps/terminal/config.asm" as tcfg
 import "user/lib/shell_config.asm" as shcfg
+import "user/emerald/common/panel_ui.asm" as ui
 
 // ============================================================================
 // Constants & Limits
@@ -43,6 +44,7 @@ export const PANE_HDR_HEIGHT_PT: i32 = 24
 export const PAD_X_PT: i32          = 10
 export const PAD_Y_PT: i32          = 4
 export const RESIZE_BORDER_PT: i32  = 6
+export const RESIZE_CORNER_PT: i32  = 16
 export const DOUBLE_CLICK_NS: u64   = 400000000
 
 // SplitNode kinds
@@ -151,10 +153,12 @@ const MENU_H_FULL_PT: i32   = 330
 const MENU_H_COMPACT_PT: i32 = 282
 
 // Preferences independent OS window layout (logical pt)
-export const PREFS_WIN_W_PT: i32 = 520
-export const PREFS_WIN_H_PT: i32 = 440
-const PREFS_SIDE_W_PT: i32       = 130
-const PREFS_HDR_H_PT: i32        = HEADER_HEIGHT_PT
+export const PREFS_WIN_W_PT: i32 = 720
+export const PREFS_WIN_H_PT: i32 = 540
+export const PREFS_MIN_W_PT: i32 = 620
+export const PREFS_MIN_H_PT: i32 = 440
+const PREFS_SIDE_W_PT: i32       = 196
+const PREFS_HDR_H_PT: i32        = 44
 const PREFS_TAB_PROFILES: u8     = 0
 const PREFS_TAB_PROMPT: u8       = 1
 const PREFS_TAB_BEHAVIOR: u8     = 2
@@ -308,6 +312,42 @@ struct HeaderGeom
     new_tab_x:  i32
     title_x0:   i32
     title_x1:   i32
+end
+
+struct PrefsLayout
+    pad:           i32
+    avail_w:       i32
+    // Profile pane
+    prof_hdr_y:    i32
+    prof_prev_y:   i32
+    prof_prev_h:   i32
+    scheme_lbl_y:  i32
+    scheme_grid_y: i32
+    scheme_card_w: i32
+    scheme_card_h: i32
+    scheme_gap:    i32
+    scheme_rows:   i32
+    typo_lbl_y:    i32
+    typo_card_y:   i32
+    typo_row_h:    i32
+    // Prompt pane
+    prm_prev_y:    i32
+    prm_prev_h:    i32
+    prm_preset_ly: i32
+    prm_preset_cy: i32
+    prm_sym_ly:    i32
+    prm_sym_cy:    i32
+    prm_col_ly:    i32
+    prm_col_cy:    i32
+    prm_col_row_h: i32
+    prm_disp_ly:   i32
+    prm_disp_cy:   i32
+    // Behavior pane
+    beh_lbl_y:     i32
+    beh_card_y:    i32
+    beh_row_h:     i32
+    beh_footer_y:  i32
+    total_h:       i32
 end
 
 export struct PaneState
@@ -529,8 +569,9 @@ export struct State
     // TOML-backed customization toolkit & Preferences panel
     cfg:                 tcfg.TerminalConfig
     prompt_cfg:          shcfg.PromptConfig
-    prefs_fade:          motion.Tween
     prefs_hover:         i32
+    prefs_scroll_y:      i32
+    prefs_side_scroll_y: i32
     prefs_log_w:         i32
     prefs_log_h:         i32
     prefs_native_w:      i32
@@ -540,6 +581,7 @@ export struct State
     prefs_open:          u8
     prefs_tab:           u8
     prefs_dirty:         u8
+    prefs_maximized:     u8
     prefs_chrome_hover:  u8
     prefs_chrome_press:  u8
     prefs_chrome_inside: u8
@@ -656,7 +698,6 @@ region text
         motion.tween_snap(&st.closed_menu_fade)
         motion.tween_snap(&st.paste_fade)
         motion.tween_snap(&st.zoom_fade)
-        motion.tween_snap(&st.prefs_fade)
         motion.appear_snap(&st.appear)
         local sb_drag: u32 = 0
         if (st.sb_anim.flags & (motion.SB_FLAG_DRAGGING as u32)) ~= 0 then sb_drag = 1 end
@@ -671,7 +712,7 @@ region text
             end
             i += 1
         end
-        if ((st.ctx_fade.flags | st.tab_ctx_fade.flags | st.menu_fade.flags | st.closed_menu_fade.flags | st.paste_fade.flags | st.zoom_fade.flags | st.prefs_fade.flags) & (motion.TWEEN_FLAG_ACTIVE as u32)) ~= 0 then
+        if ((st.ctx_fade.flags | st.tab_ctx_fade.flags | st.menu_fade.flags | st.closed_menu_fade.flags | st.paste_fade.flags | st.zoom_fade.flags) & (motion.TWEEN_FLAG_ACTIVE as u32)) ~= 0 then
             return 1
         end
         if st.appear.active ~= 0 then return 1 end
@@ -718,7 +759,6 @@ region text
             end
         end
         if (motion.tween_step(&st.zoom_fade, now_ns, rm) & (motion.TWEEN_STEP_CHANGED as u32)) ~= 0 then st.dirty_full = 1; dirty = true end
-        if (motion.tween_step(&st.prefs_fade, now_ns, rm) & (motion.TWEEN_STEP_CHANGED as u32)) ~= 0 then st.dirty_full = 1; dirty = true end
 
         // 3. 160 ms desktop accent color morph (shared motion.AppearanceMorph)
         if motion.appear_step(&st.appear, now_ns, rm) ~= 0 then
@@ -1842,12 +1882,13 @@ region text
         motion.tween_init(&st.closed_menu_fade, 0)
         motion.tween_init(&st.paste_fade, 0)
         motion.tween_init(&st.zoom_fade, 0)
-        motion.tween_init(&st.prefs_fade, 0)
         tcfg.init_defaults(&st.cfg)
         shcfg.init_defaults(&st.prompt_cfg)
         st.prefs_open = 0
         st.prefs_tab = PREFS_TAB_PROFILES
         st.prefs_hover = -1
+        st.prefs_scroll_y = 0
+        st.prefs_side_scroll_y = 0
         st.prefs_log_w = PREFS_WIN_W_PT
         st.prefs_log_h = PREFS_WIN_H_PT
         st.prefs_native_w = PREFS_WIN_W_PT
@@ -1855,6 +1896,7 @@ region text
         st.prefs_scale_q16 = math.SCALE_ONE as u32
         st.prefs_focused = 0
         st.prefs_dirty = 0
+        st.prefs_maximized = 0
         st.prefs_chrome_hover = CHROME_NONE
         st.prefs_chrome_press = CHROME_NONE
         st.prefs_chrome_inside = 0
@@ -1924,6 +1966,7 @@ region text
         st.natural_copy_paste = st.cfg.natural_copy_paste
         st.unsafe_paste_alert = st.cfg.unsafe_paste_alert
         st.auto_hide_tab_bar = st.cfg.auto_hide_tab_bar
+        st.alt_changes_tab = st.cfg.alt_changes_tab
         if st.cfg.profile_count > 0 then
             local pi: u32 = st.cfg.active_profile
             if pi >= st.cfg.profile_count then pi = 0; st.cfg.active_profile = 0 end
@@ -4020,21 +4063,53 @@ region text
     // Pointer Hit-Testing (Tabs, Menus, Search Bar, Selection, Scrollback)
     // ========================================================================
 
-    function detect_resize_edge(st: *const State, lx: i32, ly: i32): u32
-        if st.maximized ~= 0 then return 0 end
-        if lx < 0 or ly < 0 or lx >= st.log_w or ly >= st.log_h then return 0 end
+    function detect_resize_edge_rect(lx: i32, ly: i32, w: i32, h: i32, maximized: u32): u32
+        if maximized ~= 0 then return 0 end
+        if lx < 0 or ly < 0 or lx >= w or ly >= h then return 0 end
+        local cw: i32 = RESIZE_CORNER_PT
+        local ch: i32 = RESIZE_CORNER_PT
+        if (w >> 2) < cw then cw = w >> 2 end
+        if (h >> 2) < ch then ch = h >> 2 end
         local edges: u32 = 0
         if lx < RESIZE_BORDER_PT then
             edges |= proto.EDGE_LEFT as u32
-        elseif lx >= st.log_w - RESIZE_BORDER_PT then
+        elseif lx >= w - RESIZE_BORDER_PT then
             edges |= proto.EDGE_RIGHT as u32
         end
         if ly < RESIZE_BORDER_PT then
             edges |= proto.EDGE_TOP as u32
-        elseif ly >= st.log_h - RESIZE_BORDER_PT then
+        elseif ly >= h - RESIZE_BORDER_PT then
             edges |= proto.EDGE_BOTTOM as u32
         end
+        if edges ~= 0 then
+            if (edges & ((proto.EDGE_LEFT | proto.EDGE_RIGHT) as u32)) ~= 0 then
+                if ly < ch then
+                    edges |= proto.EDGE_TOP as u32
+                elseif ly >= h - ch then
+                    edges |= proto.EDGE_BOTTOM as u32
+                end
+            end
+            if (edges & ((proto.EDGE_TOP | proto.EDGE_BOTTOM) as u32)) ~= 0 then
+                if lx < cw then
+                    edges |= proto.EDGE_LEFT as u32
+                elseif lx >= w - cw then
+                    edges |= proto.EDGE_RIGHT as u32
+                end
+            end
+        end
         return edges
+    end
+
+    function detect_resize_edge(st: *const State, lx: i32, ly: i32): u32
+        return detect_resize_edge_rect(lx, ly, st.log_w, st.log_h, st.maximized)
+    end
+
+    function detect_prefs_resize_edge(st: *const State, lx: i32, ly: i32): u32
+        local pw: i32 = st.prefs_log_w
+        local ph: i32 = st.prefs_log_h
+        if pw < 320 then pw = PREFS_WIN_W_PT end
+        if ph < 240 then ph = PREFS_WIN_H_PT end
+        return detect_resize_edge_rect(lx, ly, pw, ph, st.prefs_maximized as u32)
     end
 
     function tab_bar_geom(st: *const State, out_x0: *i32, out_tw: *i32)
@@ -4260,26 +4335,26 @@ region text
     function prefs_header_geom(st: *const State, out: *HeaderGeom)
         local w: i32 = st.prefs_log_w
         if w < 320 then w = PREFS_WIN_W_PT end
-        local s0: i32 = 12
+        local s0: i32 = 14
         if st.win_ctrl_side ~= 0 then
-            // Right mode: traffic lights at w-64..w-12, Reset Defaults at 12..108
-            s0 = w - 64
-            out.cluster_x0 = w - 67
-            out.cluster_x1 = w - 9
-            out.menu_x = 12
-            out.title_x0 = 116
-            out.title_x1 = w - 74
+            // Right mode: traffic lights at w-66..w-14, Reset Defaults at 14..114
+            s0 = w - 66
+            out.cluster_x0 = w - 69
+            out.cluster_x1 = w - 11
+            out.menu_x = 14
+            out.title_x0 = 124
+            out.title_x1 = w - 76
         else
-            // Left mode: traffic lights at 12..64, Reset Defaults at w-108..w-12
-            s0 = 12
-            out.cluster_x0 = 9
-            out.cluster_x1 = 67
-            out.menu_x = w - 108
-            out.title_x0 = 74
-            out.title_x1 = w - 116
+            // Left mode: traffic lights at 14..66, Reset Defaults at w-114..w-14
+            s0 = 14
+            out.cluster_x0 = 11
+            out.cluster_x1 = 69
+            out.menu_x = w - 114
+            out.title_x0 = 76
+            out.title_x1 = w - 124
         end
-        out.cluster_y0 = 10
-        out.cluster_y1 = 30
+        out.cluster_y0 = 12
+        out.cluster_y1 = 32
         out.find_x = 0
         out.split_h_x = 0
         out.split_v_x = 0
@@ -4306,11 +4381,92 @@ region text
     function hit_prefs_header_btn(st: *const State, lx: i32, ly: i32): u8
         local hg: HeaderGeom
         prefs_header_geom(st, &hg)
-        if ly >= 11 and ly < 29 then
+        if ly >= 13 and ly < 31 then
             if lx >= hg.close_x - 3 and lx < hg.close_x + 15 then return CHROME_CLOSE end
             if lx >= hg.min_x - 3 and lx < hg.min_x + 15 then return CHROME_MINIMIZE end
+            if lx >= hg.max_x - 3 and lx < hg.max_x + 15 then return CHROME_MAXIMIZE end
         end
         return CHROME_NONE
+    end
+
+    // Single-source-of-truth layout math for Preferences right pane (shared by paint & hit-test).
+    function compute_prefs_layout(st: *const State, cw_pt: i32, out: *PrefsLayout)
+        local pad: i32 = 20
+        local avail: i32 = cw_pt - pad * 2
+        if avail < 260 then avail = 260 end
+        out.pad = pad
+        out.avail_w = avail
+
+        // Profile pane
+        out.prof_hdr_y = 18
+        out.prof_prev_y = 58
+        out.prof_prev_h = 72
+        out.scheme_lbl_y = out.prof_prev_y + out.prof_prev_h + 18
+        out.scheme_grid_y = out.scheme_lbl_y + 22
+        out.scheme_gap = 8
+        out.scheme_card_w = (avail - 3 * out.scheme_gap) >> 2
+        if out.scheme_card_w < 64 then out.scheme_card_w = 64 end
+        out.scheme_card_h = 58
+        local nsc: i32 = st.cfg.scheme_count as i32
+        if nsc < 1 then nsc = 1 end
+        if nsc > (tcfg.MAX_SCHEMES as i32) then nsc = tcfg.MAX_SCHEMES as i32 end
+        local rows: i32 = (nsc + 3) >> 2
+        out.scheme_rows = rows
+        local grid_h: i32 = rows * out.scheme_card_h + (rows - 1) * out.scheme_gap
+        out.typo_lbl_y = out.scheme_grid_y + grid_h + 18
+        out.typo_card_y = out.typo_lbl_y + 22
+        out.typo_row_h = 52
+
+        // Prompt pane
+        out.prm_prev_y = 20
+        out.prm_prev_h = 74
+        out.prm_preset_ly = out.prm_prev_y + out.prm_prev_h + 16
+        out.prm_preset_cy = out.prm_preset_ly + 22
+        out.prm_sym_ly = out.prm_preset_cy + 52 + 16
+        out.prm_sym_cy = out.prm_sym_ly + 22
+        out.prm_col_ly = out.prm_sym_cy + 104 + 16
+        out.prm_col_cy = out.prm_col_ly + 22
+        out.prm_col_row_h = 46
+        out.prm_disp_ly = out.prm_col_cy + 3 * out.prm_col_row_h + 16
+        out.prm_disp_cy = out.prm_disp_ly + 22
+
+        // Behavior pane
+        out.beh_lbl_y = 20
+        out.beh_card_y = out.beh_lbl_y + 22
+        out.beh_row_h = 52
+        out.beh_footer_y = out.beh_card_y + 6 * out.beh_row_h + 16
+
+        if st.prefs_tab == PREFS_TAB_PROFILES then
+            out.total_h = out.typo_card_y + 3 * out.typo_row_h + 20
+        elseif st.prefs_tab == PREFS_TAB_PROMPT then
+            out.total_h = out.prm_disp_cy + 3 * 52 + 20
+        else
+            out.total_h = out.beh_footer_y + 28
+        end
+    end
+
+    function clamp_prefs_scroll(st: *State)
+        local pw: i32 = st.prefs_log_w
+        local ph: i32 = st.prefs_log_h
+        if pw < 320 then pw = PREFS_WIN_W_PT end
+        if ph < 240 then ph = PREFS_WIN_H_PT end
+        local view_h: i32 = ph - PREFS_HDR_H_PT
+        if view_h < 64 then view_h = 64 end
+
+        local lay: PrefsLayout
+        compute_prefs_layout(st, pw - PREFS_SIDE_W_PT, &lay)
+        local max_cy: i32 = lay.total_h - view_h
+        if max_cy < 0 then max_cy = 0 end
+        if st.prefs_scroll_y < 0 then st.prefs_scroll_y = 0 end
+        if st.prefs_scroll_y > max_cy then st.prefs_scroll_y = max_cy end
+
+        local side_view_h: i32 = view_h - 130 - 8
+        if side_view_h < 32 then side_view_h = 32 end
+        local side_list_h: i32 = (st.cfg.profile_count as i32) * 32
+        local max_sy: i32 = side_list_h - side_view_h
+        if max_sy < 0 then max_sy = 0 end
+        if st.prefs_side_scroll_y < 0 then st.prefs_side_scroll_y = 0 end
+        if st.prefs_side_scroll_y > max_sy then st.prefs_side_scroll_y = max_sy end
     end
 
     function hit_prefs_window(st: *const State, lx: i32, ly: i32): i32
@@ -4322,132 +4478,184 @@ region text
         local ry: i32 = ly
         if rx < 0 or rx >= pw or ry < 0 or ry >= ph then return -1 end
 
-        // 40pt CSD Header bar (Reset Defaults pill in hg.menu_x .. hg.menu_x + 96)
+        // 44pt CSD Header bar (Reset Defaults pill in hg.menu_x .. hg.menu_x + 100)
         if ry < PREFS_HDR_H_PT then
             local hg: HeaderGeom
             prefs_header_geom(st, &hg)
-            if rx >= hg.menu_x and rx < hg.menu_x + 96 and ry >= 8 and ry < 32 then return 2 end
+            if rx >= hg.menu_x and rx < hg.menu_x + 100 and ry >= 9 and ry < 35 then return 2 end
             return 0
         end
 
-        // Left sidebar (x = 0..PREFS_SIDE_W_PT, y = 40..ph)
+        // Windows Terminal-style 196pt Left Sidebar (x = 0..PREFS_SIDE_W_PT, y = 44..ph)
         if rx < PREFS_SIDE_W_PT then
-            local sy: i32 = ry - PREFS_HDR_H_PT - 10
-            if sy >= 0 and sy < 3 * 36 and rx >= 8 and rx < PREFS_SIDE_W_PT - 8 then
-                local ti: i32 = math.divide_unsigned_64(sy as u64, 36) as i32
-                if ti >= 0 and ti < 3 then return 10 + ti end
+            local sy: i32 = ry - PREFS_HDR_H_PT
+            // Global sections: Behavior (y = 12..44, hit 12), Prompt (y = 48..80, hit 11)
+            if rx >= 10 and rx < PREFS_SIDE_W_PT - 10 then
+                if sy >= 12 and sy < 44 then return 12 end
+                if sy >= 48 and sy < 80 then return 11 end
+            end
+            // PROFILES header [+] button (x = 162..184, y = 101..123, hit 120)
+            if rx >= 162 and rx < 184 and sy >= 101 and sy < 123 then
+                if st.cfg.profile_count < tcfg.MAX_PROFILES then return 120 end
+                return 0
+            end
+            // Scrollable profile list (y >= 130)
+            if sy >= 130 and rx >= 10 and rx < PREFS_SIDE_W_PT - 10 then
+                local ly_s: i32 = (sy - 130) + st.prefs_side_scroll_y
+                if ly_s >= 0 then
+                    local idx: i32 = ly_s >> 5
+                    local rem: i32 = ly_s - (idx << 5)
+                    if idx >= 0 and idx < (st.cfg.profile_count as i32) and rem < 30 then
+                        if st.cfg.profile_count > 1 and rx >= 162 and rx < 182 and rem >= 5 and rem < 25 then
+                            return 180 + idx
+                        end
+                        return 100 + idx
+                    end
+                end
             end
             return 0
         end
 
-        // Content area coordinates (cx = 0 .. pw - PREFS_SIDE_W_PT, cy = 0 .. ph - PREFS_HDR_H_PT)
-        local cx: i32 = rx - PREFS_SIDE_W_PT
-        local cy: i32 = ry - PREFS_HDR_H_PT
+        // Right Pane (scrolled content coordinates)
         local cw: i32 = pw - PREFS_SIDE_W_PT
+        local cx: i32 = rx - PREFS_SIDE_W_PT
+        local cy: i32 = (ry - PREFS_HDR_H_PT) + st.prefs_scroll_y
+        local lay: PrefsLayout
+        compute_prefs_layout(st, cw, &lay)
+        local x0: i32 = lay.pad
+        local x1: i32 = lay.pad + lay.avail_w
 
         if st.prefs_tab == PREFS_TAB_PROFILES then
-            // Profile selector row: y = 30..58, up to 5 pills + [+] [-] on right
-            if cy >= 30 and cy < 58 then
-                if cx >= cw - 42 and cx < cw - 16 then return 121 end
-                if cx >= cw - 72 and cx < cw - 46 then return 120 end
-                local max_w: i32 = cw - 92
-                local n: i32 = st.cfg.profile_count as i32
-                if n > 6 then n = 6 end
-                if n > 0 and cx >= 16 and cx < 16 + max_w then
-                    local slot_w: i32 = math.divide_unsigned_64(max_w as u64, n as u64) as i32
-                    if slot_w < 10 then slot_w = 10 end
-                    local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, slot_w as u64) as i32
-                    if idx >= 0 and idx < n then return 100 + idx end
+            // Color Scheme 4-column mini-card grid (up to 16 schemes)
+            local grid_y: i32 = lay.scheme_grid_y
+            local pitch_x: i32 = lay.scheme_card_w + lay.scheme_gap
+            local pitch_y: i32 = lay.scheme_card_h + lay.scheme_gap
+            if cy >= grid_y and cx >= x0 and cx < x1 then
+                local gy: i32 = cy - grid_y
+                local row: i32 = math.divide_unsigned_64(gy as u64, pitch_y as u64) as i32
+                local rem_y: i32 = gy - row * pitch_y
+                if row >= 0 and row < lay.scheme_rows and rem_y < lay.scheme_card_h then
+                    local gx: i32 = cx - x0
+                    local col: i32 = math.divide_unsigned_64(gx as u64, pitch_x as u64) as i32
+                    local rem_x: i32 = gx - col * pitch_x
+                    if col >= 0 and col < 4 and rem_x < lay.scheme_card_w then
+                        local si: i32 = row * 4 + col
+                        if si >= 0 and si < (st.cfg.scheme_count as i32) then
+                            return 130 + si
+                        end
+                    end
                 end
             end
-            // Color Scheme swatches: 8 across at y = 88..134, x = 16 .. cw-16
-            if cy >= 88 and cy < 134 and cx >= 16 and cx < cw - 16 then
-                local nsc: i32 = st.cfg.scheme_count as i32
-                if nsc > 8 then nsc = 8 end
-                local sw_span: i32 = cw - 32
-                local cell_w: i32 = math.divide_unsigned_64(sw_span as u64, nsc as u64) as i32
-                if cell_w > 0 then
-                    local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, cell_w as u64) as i32
-                    if idx >= 0 and idx < nsc then return 130 + idx end
-                end
-            end
-            // Cursor Shape 3-segment capsule: y = 166..194, x = 16 .. cw-16
-            if cy >= 166 and cy < 194 and cx >= 16 and cx < cw - 16 then
-                local seg_w: i32 = math.divide_unsigned_64((cw - 32) as u64, 3) as i32
-                local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, seg_w as u64) as i32
-                if idx > 2 then idx = 2 end
-                return 150 + idx
-            end
-            // Font Size (left half) & Padding (right half): y = 228..256
-            local half_w: i32 = (cw - 44) >> 1
-            if cy >= 228 and cy < 256 then
-                if cx >= 16 and cx < 16 + half_w then
-                    local sw: i32 = math.divide_unsigned_64(half_w as u64, 3) as i32
-                    local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, sw as u64) as i32
-                    if idx > 2 then idx = 2 end
-                    return 160 + idx
-                end
-                local rx0: i32 = 16 + half_w + 12
-                if cx >= rx0 and cx < rx0 + half_w then
-                    local sw: i32 = math.divide_unsigned_64(half_w as u64, 3) as i32
-                    local idx: i32 = math.divide_unsigned_64((cx - rx0) as u64, sw as u64) as i32
-                    if idx > 2 then idx = 2 end
-                    return 170 + idx
+
+            // Typography & Cursor grouped card (3 rows x 52pt)
+            local ty0: i32 = lay.typo_card_y
+            local rh: i32 = lay.typo_row_h
+            if cx >= x0 and cx < x1 and cy >= ty0 and cy < ty0 + 3 * rh then
+                local ridx: i32 = math.divide_unsigned_64((cy - ty0) as u64, rh as u64) as i32
+                local in_y: i32 = (cy - ty0) - ridx * rh
+                if in_y >= 12 and in_y < 40 then
+                    if ridx == 0 then
+                        // Text Size stepper [- | NN% | +] (132pt wide on right, 16pt card inset)
+                        local sx0: i32 = x1 - 16 - 132
+                        if cx >= sx0 and cx < sx0 + 132 then
+                            local seg: i32 = math.divide_unsigned_64((cx - sx0) as u64, 44) as i32
+                            if seg > 2 then seg = 2 end
+                            return 160 + seg
+                        end
+                    elseif ridx == 1 then
+                        // Cursor Shape [ Block | I-Beam | Underline ] (216pt wide on right)
+                        local sx0: i32 = x1 - 16 - 216
+                        if cx >= sx0 and cx < sx0 + 216 then
+                            local seg: i32 = math.divide_unsigned_64((cx - sx0) as u64, 72) as i32
+                            if seg > 2 then seg = 2 end
+                            return 150 + seg
+                        end
+                    elseif ridx == 2 then
+                        // Window Padding [ Compact | Normal | Roomy ] (216pt wide on right)
+                        local sx0: i32 = x1 - 16 - 216
+                        if cx >= sx0 and cx < sx0 + 216 then
+                            local seg: i32 = math.divide_unsigned_64((cx - sx0) as u64, 72) as i32
+                            if seg > 2 then seg = 2 end
+                            return 170 + seg
+                        end
+                    end
                 end
             end
             return 0
+
         elseif st.prefs_tab == PREFS_TAB_PROMPT then
-            // Preset 5 pills: y = 104..132, x = 16 .. cw-16
-            if cy >= 104 and cy < 132 and cx >= 16 and cx < cw - 16 then
-                local sw: i32 = math.divide_unsigned_64((cw - 32) as u64, 5) as i32
-                local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, sw as u64) as i32
-                if idx > 4 then idx = 4 end
-                return 200 + idx
-            end
-            // Symbol 5 pills (left) + Path Style 3 pills (right): y = 162..190
-            local left_w: i32 = 195
-            if cy >= 162 and cy < 190 then
-                if cx >= 16 and cx < 16 + left_w then
-                    local sw: i32 = math.divide_unsigned_64(left_w as u64, 5) as i32
-                    local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, sw as u64) as i32
+            // Preset Card (5 full-width buttons inside 12pt horizontal padding)
+            local py0: i32 = lay.prm_preset_cy
+            if cy >= py0 + 11 and cy < py0 + 41 and cx >= x0 + 12 and cx < x1 - 12 then
+                local inner_w: i32 = lay.avail_w - 24
+                local sw: i32 = math.divide_unsigned_64(inner_w as u64, 5) as i32
+                if sw > 0 then
+                    local idx: i32 = math.divide_unsigned_64((cx - (x0 + 12)) as u64, sw as u64) as i32
                     if idx > 4 then idx = 4 end
-                    return 210 + idx
-                end
-                local px0: i32 = 16 + left_w + 14
-                local pw_s: i32 = cw - 16 - px0
-                if cx >= px0 and cx < cw - 16 and pw_s > 24 then
-                    local sw: i32 = math.divide_unsigned_64(pw_s as u64, 3) as i32
-                    local idx: i32 = math.divide_unsigned_64((cx - px0) as u64, sw as u64) as i32
-                    if idx > 2 then idx = 2 end
-                    return 250 + idx
+                    return 200 + idx
                 end
             end
-            // Colors row 1: Symbol OK (6 swatches x=16..208) + Error (3 swatches x=244..340), y = 222..250
-            if cy >= 222 and cy < 250 then
-                if cx >= 16 and cx < 16 + 6 * 30 then
-                    local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, 30) as i32
-                    if idx >= 0 and idx < 6 then return 220 + idx end
-                end
-                local ex0: i32 = 248
-                if cx >= ex0 and cx < ex0 + 3 * 30 then
-                    local idx: i32 = math.divide_unsigned_64((cx - ex0) as u64, 30) as i32
-                    if idx >= 0 and idx < 3 then return 230 + idx end
+
+            // Symbol & Path Style Card (2 rows x 52pt)
+            local sy0: i32 = lay.prm_sym_cy
+            if cx >= x0 and cx < x1 and cy >= sy0 and cy < sy0 + 104 then
+                local ridx: i32 = math.divide_unsigned_64((cy - sy0) as u64, 52) as i32
+                local in_y: i32 = (cy - sy0) - ridx * 52
+                if in_y >= 12 and in_y < 40 then
+                    if ridx == 0 then
+                        // 5 symbol pills (200pt wide on right)
+                        local sx0: i32 = x1 - 16 - 200
+                        if cx >= sx0 and cx < sx0 + 200 then
+                            local idx: i32 = math.divide_unsigned_64((cx - sx0) as u64, 40) as i32
+                            if idx > 4 then idx = 4 end
+                            return 210 + idx
+                        end
+                    else
+                        // 3 path style pills (204pt wide on right)
+                        local sx0: i32 = x1 - 16 - 204
+                        if cx >= sx0 and cx < sx0 + 204 then
+                            local idx: i32 = math.divide_unsigned_64((cx - sx0) as u64, 68) as i32
+                            if idx > 2 then idx = 2 end
+                            return 250 + idx
+                        end
+                    end
                 end
             end
-            // Colors row 2: Path color (6 swatches x=16..196), y = 278..306
-            if cy >= 278 and cy < 306 and cx >= 16 and cx < 16 + 6 * 30 then
-                local idx: i32 = math.divide_unsigned_64((cx - 16) as u64, 30) as i32
-                if idx >= 0 and idx < 6 then return 240 + idx end
+
+            // Prompt Colors Card (3 rows x 46pt, 7 color swatches each: 7 * 30 - 8 = 202pt)
+            local cy0: i32 = lay.prm_col_cy
+            local crh: i32 = lay.prm_col_row_h
+            if cx >= x0 and cx < x1 and cy >= cy0 and cy < cy0 + 3 * crh then
+                local ridx: i32 = math.divide_unsigned_64((cy - cy0) as u64, crh as u64) as i32
+                local in_y: i32 = (cy - cy0) - ridx * crh
+                local sx0: i32 = x1 - 16 - 206
+                if in_y >= 9 and in_y < 37 and cx >= sx0 and cx < sx0 + 7 * 30 then
+                    local ci: i32 = math.divide_unsigned_64((cx - sx0) as u64, 30) as i32
+                    if ci >= 0 and ci < 7 then
+                        if ridx == 0 then return 220 + ci
+                        elseif ridx == 1 then return 230 + ci
+                        else return 240 + ci end
+                    end
+                end
             end
-            // Toggles: y = 324..358 (exit code), y = 360..394 (banner)
-            if cy >= 324 and cy < 358 and cx >= 12 and cx < cw - 12 then return 260 end
-            if cy >= 360 and cy < 394 and cx >= 12 and cx < cw - 12 then return 261 end
+
+            // Prompt Display Card (3 toggle rows x 52pt: show_host, show_exit_code, show_banner)
+            local dy0: i32 = lay.prm_disp_cy
+            if cx >= x0 and cx < x1 and cy >= dy0 and cy < dy0 + 3 * 52 then
+                local ridx: i32 = math.divide_unsigned_64((cy - dy0) as u64, 52) as i32
+                if ridx == 0 then return 262
+                elseif ridx == 1 then return 260
+                elseif ridx == 2 then return 261 end
+            end
             return 0
+
         else
-            // Behavior tab: 5 toggle rows (56pt each starting at y = 20)
-            if cy >= 20 and cy < 20 + 5 * 56 and cx >= 12 and cx < cw - 12 then
-                local idx: i32 = math.divide_unsigned_64((cy - 20) as u64, 56) as i32
-                if idx >= 0 and idx < 5 then return 300 + idx end
+            // Behavior Card (6 toggle rows x 52pt)
+            local by0: i32 = lay.beh_card_y
+            local brh: i32 = lay.beh_row_h
+            if cx >= x0 and cx < x1 and cy >= by0 and cy < by0 + 6 * brh then
+                local ridx: i32 = math.divide_unsigned_64((cy - by0) as u64, brh as u64) as i32
+                if ridx >= 0 and ridx < 6 then return 300 + ridx end
             end
             return 0
         end
@@ -4465,6 +4673,9 @@ region text
             tcfg.init_defaults(&st.cfg)
             shcfg.init_defaults(&st.prompt_cfg)
             apply_active_profile(st)
+            st.prefs_scroll_y = 0
+            st.prefs_side_scroll_y = 0
+            clamp_prefs_scroll(st)
             st.pending_save_term = 1
             st.pending_save_shell = 1
             st.dirty_full = 1
@@ -4473,17 +4684,22 @@ region text
         end
         if hit >= 10 and hit <= 12 then
             st.prefs_tab = (hit - 10) as u8
+            st.prefs_scroll_y = 0
+            clamp_prefs_scroll(st)
             st.prefs_hover = -1
             st.prefs_dirty = 1
             return ACTION_REPAINT
         end
 
-        // Profiles tab
+        // Sidebar profile selection -> activates profile AND selects Profile pane!
         if hit >= 100 and hit < 112 then
             local pi: u32 = (hit - 100) as u32
             if pi < st.cfg.profile_count then
                 st.cfg.active_profile = pi
                 st.cfg.follow_system_style = 0
+                st.prefs_tab = PREFS_TAB_PROFILES
+                st.prefs_scroll_y = 0
+                clamp_prefs_scroll(st)
                 apply_active_profile(st)
                 st.pending_save_term = 1
                 st.dirty_full = 1
@@ -4492,6 +4708,18 @@ region text
             end
         elseif hit == 120 then
             if tcfg.duplicate_active_profile(&st.cfg) >= 0 then
+                st.prefs_tab = PREFS_TAB_PROFILES
+                clamp_prefs_scroll(st)
+                apply_active_profile(st)
+                st.pending_save_term = 1
+                st.dirty_full = 1
+                st.prefs_dirty = 1
+                return ACTION_RECONFIG_METRICS
+            end
+        elseif hit >= 180 and hit < 192 then
+            local di: u32 = (hit - 180) as u32
+            if tcfg.delete_profile_at(&st.cfg, di) then
+                clamp_prefs_scroll(st)
                 apply_active_profile(st)
                 st.pending_save_term = 1
                 st.dirty_full = 1
@@ -4500,6 +4728,7 @@ region text
             end
         elseif hit == 121 then
             if tcfg.delete_active_profile(&st.cfg) then
+                clamp_prefs_scroll(st)
                 apply_active_profile(st)
                 st.pending_save_term = 1
                 st.dirty_full = 1
@@ -4569,21 +4798,19 @@ region text
             st.dirty_full = 1
             st.prefs_dirty = 1
             return ACTION_REPAINT
-        elseif hit >= 220 and hit <= 225 then
+        elseif hit >= 220 and hit <= 226 then
             st.prompt_cfg.ok_color = (hit - 220) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
             st.prefs_dirty = 1
             return ACTION_REPAINT
-        elseif hit >= 230 and hit <= 232 then
-            if hit == 230 then st.prompt_cfg.err_color = shcfg.COL_RED
-            elseif hit == 231 then st.prompt_cfg.err_color = shcfg.COL_YELLOW
-            else st.prompt_cfg.err_color = shcfg.COL_MAGENTA end
+        elseif hit >= 230 and hit <= 236 then
+            st.prompt_cfg.err_color = (hit - 230) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
             st.prefs_dirty = 1
             return ACTION_REPAINT
-        elseif hit >= 240 and hit <= 245 then
+        elseif hit >= 240 and hit <= 246 then
             st.prompt_cfg.path_color = (hit - 240) as u8
             st.pending_save_shell = 1
             st.dirty_full = 1
@@ -4603,6 +4830,12 @@ region text
             return ACTION_REPAINT
         elseif hit == 261 then
             if st.prompt_cfg.show_banner ~= 0 then st.prompt_cfg.show_banner = 0 else st.prompt_cfg.show_banner = 1 end
+            st.pending_save_shell = 1
+            st.dirty_full = 1
+            st.prefs_dirty = 1
+            return ACTION_REPAINT
+        elseif hit == 262 then
+            if st.prompt_cfg.show_host ~= 0 then st.prompt_cfg.show_host = 0 else st.prompt_cfg.show_host = 1 end
             st.pending_save_shell = 1
             st.dirty_full = 1
             st.prefs_dirty = 1
@@ -4631,6 +4864,10 @@ region text
             st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1
             if was_vis ~= tab_bar_visible(st) then return ACTION_RECONFIG_METRICS end
             return ACTION_REPAINT
+        elseif hit == 305 then
+            if st.cfg.alt_changes_tab ~= 0 then st.cfg.alt_changes_tab = 0 else st.cfg.alt_changes_tab = 1 end
+            st.alt_changes_tab = st.cfg.alt_changes_tab
+            st.pending_save_term = 1; st.dirty_full = 1; st.prefs_dirty = 1; return ACTION_REPAINT
         end
         return ACTION_NONE
     end
@@ -4651,6 +4888,12 @@ region text
         st.prefs_native_w = nw
         st.prefs_native_h = nh
         st.prefs_scale_q16 = sc
+        if (ev.states & (proto.STATE_MAXIMIZED as u32)) ~= 0 then
+            st.prefs_maximized = 1
+        else
+            st.prefs_maximized = 0
+        end
+        clamp_prefs_scroll(st)
         st.prefs_dirty = 1
     end
 
@@ -4691,6 +4934,32 @@ region text
             return
         end
 
+        if kind == (proto.POINTER_SCROLL as u32) then
+            local dy: i32 = ev.scroll_y
+            if dy ~= 0 and ly >= PREFS_HDR_H_PT then
+                if lx < PREFS_SIDE_W_PT then
+                    local old_sy: i32 = st.prefs_side_scroll_y
+                    st.prefs_side_scroll_y += dy * 28
+                    clamp_prefs_scroll(st)
+                    if st.prefs_side_scroll_y ~= old_sy then
+                        st.prefs_hover = hit_prefs_window(st, lx, ly)
+                        st.prefs_dirty = 1
+                        out.action = ACTION_REPAINT
+                    end
+                else
+                    local old_cy: i32 = st.prefs_scroll_y
+                    st.prefs_scroll_y += dy * 36
+                    clamp_prefs_scroll(st)
+                    if st.prefs_scroll_y ~= old_cy then
+                        st.prefs_hover = hit_prefs_window(st, lx, ly)
+                        st.prefs_dirty = 1
+                        out.action = ACTION_REPAINT
+                    end
+                end
+            end
+            return
+        end
+
         local hg: HeaderGeom
         prefs_header_geom(st, &hg)
         local in_cluster: u8 = 0
@@ -4715,6 +4984,12 @@ region text
         end
 
         if kind == (proto.POINTER_DOWN as u32) and button == 1 then
+            local redges: u32 = detect_prefs_resize_edge(st, lx, ly)
+            if redges ~= 0 then
+                out.action = ACTION_BEGIN_RESIZE
+                out.aux = redges
+                return
+            end
             if cbtn ~= CHROME_NONE then
                 st.prefs_chrome_press = cbtn
                 st.prefs_chrome_inside = 1
@@ -4742,6 +5017,8 @@ region text
                     out.action = ACTION_CLOSE_PREFS
                 elseif fired == CHROME_MINIMIZE then
                     out.action = ACTION_MINIMIZE
+                elseif fired == CHROME_MAXIMIZE then
+                    out.action = ACTION_TOGGLE_MAX
                 else
                     out.action = ACTION_REPAINT
                 end
@@ -4771,16 +5048,22 @@ region text
                 out.action = ACTION_CLOSE_PREFS
             elseif hid == HID_KEY_1 then
                 st.prefs_tab = PREFS_TAB_PROFILES
+                st.prefs_scroll_y = 0
+                clamp_prefs_scroll(st)
                 st.prefs_hover = -1
                 st.prefs_dirty = 1
                 out.action = ACTION_REPAINT
             elseif hid == HID_KEY_1 + 1 then
                 st.prefs_tab = PREFS_TAB_PROMPT
+                st.prefs_scroll_y = 0
+                clamp_prefs_scroll(st)
                 st.prefs_hover = -1
                 st.prefs_dirty = 1
                 out.action = ACTION_REPAINT
             elseif hid == HID_KEY_1 + 2 then
                 st.prefs_tab = PREFS_TAB_BEHAVIOR
+                st.prefs_scroll_y = 0
+                clamp_prefs_scroll(st)
                 st.prefs_hover = -1
                 st.prefs_dirty = 1
                 out.action = ACTION_REPAINT
@@ -7704,307 +7987,514 @@ region text
         else draw_label(surf_dst, res, &lcmd, "badcmd", 6) end
     end
 
-    function draw_prefs_seg_btn(st: *const State, surf_dst: *blit.BlitSurface, fr: *const FrameRect, scm: *const SchemeColors, flags: u32)
-        // flags: bit0=active, bit1=hover, bits8..15=alpha_u8
-        local sc: u32 = st.scale_q16
-        local alpha_u8: u32 = (flags >> 8) & 0xFF
-        local active: bool = (flags & 1) ~= 0
-        local hover: bool = (flags & 2) ~= 0
-        local light: bool = (scm.is_light ~= 0)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local acc700: u32 = resolve_accent(st, color.SHADE_700 as u32)
+    function draw_prefs_card(surf_dst: *blit.BlitSurface, fr: *const FrameRect, sc: u32, pal: *const ui.ThemeSurfacePalette)
         local box: surf.RoundedBoxSpec = {
             x = fr.x, y = fr.y, width = fr.w, height = fr.h,
-            radius_px = math.scale_q16_min1(5, sc), ..0,
+            radius_px = math.scale_q16_min1(8, sc),
+            fill_top = pal.card_bg_top, fill_bottom = pal.card_bg_bot,
+            border_color = pal.card_border, highlight_color = pal.card_hi,
+            ..0,
+        }
+        surf.draw_bordered_box(surf_dst, &box)
+    end
+
+    function draw_prefs_seg_btn(st: *const State, surf_dst: *blit.BlitSurface, fr: *const FrameRect, pal: *const ui.ThemeSurfacePalette, flags: u32)
+        // flags: bit0=active, bit1=hover, bit2=disabled
+        local sc: u32 = st.scale_q16
+        local active: bool = (flags & 1) ~= 0
+        local hover: bool = (flags & 2) ~= 0
+        local disabled: bool = (flags & 4) ~= 0
+        local box: surf.RoundedBoxSpec = {
+            x = fr.x, y = fr.y, width = fr.w, height = fr.h,
+            radius_px = math.scale_q16_min1(6, sc), ..0,
         }
         if active then
-            box.fill_top = color.scale_alpha(acc500, alpha_u8)
-            box.fill_bottom = color.scale_alpha(acc700, alpha_u8)
-            box.border_color = color.scale_alpha(acc700, alpha_u8)
-        elseif light then
-            if hover then box.fill_top = 0xFFE6E9EF; box.fill_bottom = 0xFFDDE1E8
-            else box.fill_top = 0xFFFFFFFF; box.fill_bottom = 0xFFF2F3F6 end
-            box.fill_top = color.scale_alpha(box.fill_top, alpha_u8)
-            box.fill_bottom = color.scale_alpha(box.fill_bottom, alpha_u8)
-            box.border_color = color.scale_alpha(0x5A000000, alpha_u8)
+            box.fill_top = pal.accent
+            box.fill_bottom = pal.accent_bot
+            box.border_color = pal.accent_bot
+            box.highlight_color = pal.card_hi
+        elseif disabled then
+            box.fill_top = pal.seg_bg
+            box.fill_bottom = pal.seg_bg
+            box.border_color = pal.divider
+        elseif hover then
+            box.fill_top = pal.hover_bg
+            box.fill_bottom = pal.hover_bg
+            box.border_color = pal.card_border
+            box.highlight_color = pal.card_hi
         else
-            if hover then box.fill_top = 0xFF4C4E54; box.fill_bottom = 0xFF42444A
-            else box.fill_top = 0xFF3E4046; box.fill_bottom = 0xFF36383E end
-            box.fill_top = color.scale_alpha(box.fill_top, alpha_u8)
-            box.fill_bottom = color.scale_alpha(box.fill_bottom, alpha_u8)
-            box.border_color = color.scale_alpha(0x70000000, alpha_u8)
+            box.fill_top = pal.seg_bg
+            box.fill_bottom = pal.seg_bg
+            box.border_color = pal.card_border
         end
         surf.draw_bordered_box(surf_dst, &box)
     end
 
-    function paint_prefs_profiles_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors, content: *const FrameRect, alpha_u8: u32)
+    function draw_prefs_pill_switch(surf_dst: *blit.BlitSurface, x: i32, y: i32, sc: u32, pal: *const ui.ThemeSurfacePalette, flags: u32)
+        local on: bool = (flags & 1) ~= 0
+        local hov: bool = (flags & 2) ~= 0
+        local sw_w: i32 = math.scale_q16_min1(36, sc)
+        local sw_h: i32 = math.scale_q16_min1(20, sc)
+        local tr_rad: i32 = sw_h >> 1
+        local tr: surf.RoundedBoxSpec = {
+            x = x, y = y, width = sw_w, height = sw_h,
+            radius_px = tr_rad, ..0,
+        }
+        if on then
+            tr.fill_top = pal.accent
+            tr.fill_bottom = pal.accent_bot
+            tr.border_color = pal.accent_bot
+            tr.highlight_color = pal.card_hi
+        else
+            if hov then
+                tr.fill_top = pal.hover_bg
+                tr.fill_bottom = pal.hover_bg
+            else
+                tr.fill_top = pal.seg_bg
+                tr.fill_bottom = pal.seg_bg
+            end
+            tr.border_color = pal.card_border
+        end
+        surf.draw_bordered_box(surf_dst, &tr)
+
+        local inset: i32 = math.scale_q16_min1(3, sc)
+        local knob_sz: i32 = sw_h - inset * 2
+        if knob_sz < 4 then knob_sz = 4 end
+        local kx: i32 = x + inset
+        if on then kx = x + sw_w - inset - knob_sz end
+        local ky: i32 = y + inset
+        local knob_fill: u32 = pal.fg_primary
+        if on then knob_fill = pal.accent_ink end
+        local kb: surf.RoundedBoxSpec = {
+            x = kx, y = ky, width = knob_sz, height = knob_sz,
+            radius_px = knob_sz >> 1,
+            fill_top = knob_fill, fill_bottom = knob_fill,
+            border_color = pal.card_border, ..0,
+        }
+        surf.draw_bordered_box(surf_dst, &kb)
+    end
+
+    function draw_prefs_scrollbar(surf_dst: *blit.BlitSurface, vr: *const FrameRect, sb_info: *const FrameRect, sc: u32, pal: *const ui.ThemeSurfacePalette)
+        // sb_info: x = scroll_pt, w = total_pt, h = view_pt
+        local scroll_pt: i32 = sb_info.x
+        local total_pt: i32 = sb_info.w
+        local view_pt: i32 = sb_info.h
+        if total_pt <= view_pt or view_pt <= 0 then return end
+        local sb_w: i32 = math.scale_q16_min1(4, sc)
+        local pad_px: i32 = math.scale_q16_min1(4, sc)
+        local track_h: i32 = vr.h - pad_px * 2
+        if track_h < 16 then return end
+        local thumb_h: i32 = math.divide_unsigned_64((track_h as u64) * (view_pt as u64), total_pt as u64) as i32
+        local min_th: i32 = math.scale_q16_min1(24, sc)
+        if thumb_h < min_th then thumb_h = min_th end
+        if thumb_h > track_h then thumb_h = track_h end
+        local max_scroll: i32 = total_pt - view_pt
+        local thumb_y: i32 = vr.y + pad_px
+        if max_scroll > 0 then
+            thumb_y += math.divide_unsigned_64(((track_h - thumb_h) as u64) * (scroll_pt as u64), max_scroll as u64) as i32
+        end
+        local col: u32 = color.scale_alpha(pal.fg_dim, 110)
+        local sb: surf.RoundedBoxSpec = {
+            x = vr.x + vr.w - sb_w - pad_px, y = thumb_y,
+            width = sb_w, height = thumb_h, radius_px = sb_w >> 1,
+            fill_top = col, fill_bottom = col, ..0,
+        }
+        surf.draw_rounded_box(surf_dst, &sb)
+    end
+
+    function paint_prefs_profiles_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, pal: *const ui.ThemeSurfacePalette, lay: *const PrefsLayout, content: *const FrameRect)
         local sc: u32 = st.scale_q16
         local cx: i32 = content.x
-        local cy: i32 = content.y
-        local cw_pt: i32 = content.w
-        local fg_main: u32 = color.scale_alpha(scm.pop_fg, alpha_u8)
-        local fg_dim: u32 = color.scale_alpha(scm.pop_dim, alpha_u8)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local on_acc: u32 = color.scale_alpha(color.contrast_ink(acc500), alpha_u8)
-        local ppem11: u32 = chrome_ppem(st, 11)
+        local cy: i32 = content.y - math.scale_q16(st.prefs_scroll_y, sc)
+        local x0_pt: i32 = lay.pad
+        local avail_pt: i32 = lay.avail_w
+        local x0: i32 = cx + math.scale_q16(x0_pt, sc)
+        local avail_px: i32 = math.scale_q16_min1(avail_pt, sc)
+        local border_h: i32 = math.scale_q16_min1(1, sc)
+
+        local ppem15: u32 = chrome_ppem(st, 15)
+        local ppem13: u32 = chrome_ppem(st, 13)
         local ppem12: u32 = chrome_ppem(st, 12)
+        local ppem11: u32 = chrome_ppem(st, 11)
         local ppem10: u32 = chrome_ppem(st, 10)
         local ap: u32 = st.cfg.active_profile
         if ap >= st.cfg.profile_count then ap = 0 end
         local pr: *const tcfg.ProfileDef = &st.cfg.profiles[ap]
         local eff_si: u32 = effective_scheme(st)
-
-        // 1. Profile Strip + Duplicate (+) / Delete (-)
-        local lbl: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem11,
-            x = cx + math.scale_q16(16, sc), y = cy + math.scale_q16(10, sc),
-            w = math.scale_q16(cw_pt - 32, sc), h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0,
-        }
-        draw_label(surf_dst, res, &lbl, "PROFILE", 7)
-
-        local n: i32 = st.cfg.profile_count as i32
-        if n > 6 then n = 6 end
-        local max_w: i32 = cw_pt - 92
-        local slot_w: i32 = math.divide_unsigned_64(max_w as u64, n as u64) as i32
-        local i: i32 = 0
-        while i < n do
-            local pfr: FrameRect = {
-                x = cx + math.scale_q16(16 + i * slot_w, sc),
-                y = cy + math.scale_q16(30, sc),
-                w = math.scale_q16_min1(slot_w - 4, sc),
-                h = math.scale_q16_min1(28, sc),
-            }
-            local is_a: bool = ((i as u32) == ap)
-            local fl: u32 = alpha_u8 << 8
-            if is_a then fl |= 1 end
-            if st.prefs_hover == 100 + i then fl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &pfr, scm, fl)
-            local lp: LabelSpec = {
-                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11,
-                x = pfr.x + math.scale_q16(4, sc), y = pfr.y, w = pfr.w - math.scale_q16(8, sc), h = pfr.h,
-                fg = fg_main, align = 1,
-            }
-            if is_a then lp.fg = on_acc; lp.face = font.FACE_SANS_SEMIBOLD as u32 end
-            blit.set_clip(surf_dst, pfr.x, pfr.y, pfr.x + pfr.w, pfr.y + pfr.h)
-            draw_label(surf_dst, res, &lp, &st.cfg.profiles[i as u32].name[0], st.cfg.profiles[i as u32].name_len as u64)
-            blit.set_clip(surf_dst, 0, 0, surf_dst.width as i32, surf_dst.height as i32)
-            i += 1
-        end
-        // Duplicate `+` and Delete `-`
-        local add_fr: FrameRect = { x = cx + math.scale_q16(cw_pt - 72, sc), y = cy + math.scale_q16(30, sc), w = math.scale_q16_min1(26, sc), h = math.scale_q16_min1(28, sc) }
-        local add_fl: u32 = alpha_u8 << 8
-        if st.prefs_hover == 120 then add_fl |= 2 end
-        draw_prefs_seg_btn(st, surf_dst, &add_fr, scm, add_fl)
-        local la: LabelSpec = { face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem12, x = add_fr.x, y = add_fr.y, w = add_fr.w, h = add_fr.h, fg = fg_main, align = 1 }
-        draw_label(surf_dst, res, &la, "+", 1)
-
-        local del_fr: FrameRect = { x = cx + math.scale_q16(cw_pt - 42, sc), y = cy + math.scale_q16(30, sc), w = math.scale_q16_min1(26, sc), h = math.scale_q16_min1(28, sc) }
-        local del_fl: u32 = alpha_u8 << 8
-        if st.prefs_hover == 121 and st.cfg.profile_count > 1 then del_fl |= 2 end
-        draw_prefs_seg_btn(st, surf_dst, &del_fr, scm, del_fl)
-        local ld: LabelSpec = { face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem12, x = del_fr.x, y = del_fr.y, w = del_fr.w, h = del_fr.h, fg = fg_dim, align = 1 }
-        if st.cfg.profile_count > 1 then ld.fg = fg_main end
-        draw_label(surf_dst, res, &ld, "-", 1)
-
-        // 2. Color Scheme 8-Swatch Picker
-        lbl.y = cy + math.scale_q16(68, sc)
-        draw_label(surf_dst, res, &lbl, "COLOR SCHEME", 12)
-        local lbl_sn: LabelSpec = {
-            face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11,
-            x = lbl.x, y = lbl.y, w = lbl.w, h = lbl.h, fg = fg_main, align = 2,
-        }
-        draw_label(surf_dst, res, &lbl_sn, &st.cfg.schemes[eff_si].label[0], st.cfg.schemes[eff_si].label_len as u64)
-
-        local nsc: i32 = st.cfg.scheme_count as i32
-        if nsc > 8 then nsc = 8 end
-        local cell_w: i32 = math.divide_unsigned_64((cw_pt - 32) as u64, nsc as u64) as i32
-        local sw_sz: i32 = math.scale_q16_min1(26, sc)
-        local ring_p: i32 = math.scale_q16_min1(2, sc)
-        local si: i32 = 0
-        while si < nsc do
-            local sdef: *const tcfg.ColorSchemeDef = &st.cfg.schemes[si as u32]
-            local scx: i32 = cx + math.scale_q16(16 + si * cell_w + (cell_w >> 1), sc)
-            local sx: i32 = scx - (sw_sz >> 1)
-            local sy: i32 = cy + math.scale_q16(92, sc)
-            local is_s: bool = ((si as u32) == eff_si and st.follow_system_style == 0)
-            if is_s or st.prefs_hover == 130 + si then
-                local rbox: surf.RoundedBoxSpec = {
-                    x = sx - ring_p, y = sy - ring_p, width = sw_sz + ring_p * 2, height = sw_sz + ring_p * 2,
-                    radius_px = (sw_sz + ring_p * 2) >> 1,
-                    fill_top = color.scale_alpha(acc500, alpha_u8), fill_bottom = color.scale_alpha(acc500, alpha_u8), ..0,
-                }
-                surf.draw_rounded_box(surf_dst, &rbox)
-            end
-            local sbox: surf.RoundedBoxSpec = {
-                x = sx, y = sy, width = sw_sz, height = sw_sz, radius_px = sw_sz >> 1,
-                fill_top = color.scale_alpha(sdef.bg, alpha_u8), fill_bottom = color.scale_alpha(sdef.bg, alpha_u8),
-                border_color = color.scale_alpha(0x70000000, alpha_u8), highlight_color = 0, ..0,
-            }
-            surf.draw_bordered_box(surf_dst, &sbox)
-            // Inner accent dot showing the scheme's signature ANSI cyan/green color!
-            local idot: i32 = math.scale_q16_min1(8, sc)
-            local ibox: surf.RoundedBoxSpec = {
-                x = sx + ((sw_sz - idot) >> 1), y = sy + ((sw_sz - idot) >> 1),
-                width = idot, height = idot, radius_px = idot >> 1,
-                fill_top = color.scale_alpha(sdef.ansi[14], alpha_u8), fill_bottom = color.scale_alpha(sdef.ansi[14], alpha_u8), ..0,
-            }
-            surf.draw_rounded_box(surf_dst, &ibox)
-            si += 1
-        end
-
-        // 3. Cursor Shape (Block | I-Beam | Underline)
-        lbl.y = cy + math.scale_q16(146, sc)
-        draw_label(surf_dst, res, &lbl, "CURSOR SHAPE", 12)
-        local cseg_w: i32 = math.divide_unsigned_64((cw_pt - 32) as u64, 3) as i32
-        local ci: i32 = 0
-        while ci < 3 do
-            local cfr: FrameRect = {
-                x = cx + math.scale_q16(16 + ci * cseg_w, sc), y = cy + math.scale_q16(166, sc),
-                w = math.scale_q16_min1(cseg_w - 4, sc), h = math.scale_q16_min1(28, sc),
-            }
-            local is_c: bool = (pr.cursor_shape == (ci as u8))
-            local cfl: u32 = alpha_u8 << 8
-            if is_c then cfl |= 1 end
-            if st.prefs_hover == 150 + ci then cfl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &cfr, scm, cfl)
-            local lc: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem12, x = cfr.x, y = cfr.y, w = cfr.w, h = cfr.h, fg = fg_main, align = 1 }
-            if is_c then lc.fg = on_acc; lc.face = font.FACE_SANS_SEMIBOLD as u32 end
-            if ci == 0 then draw_label(surf_dst, res, &lc, "Block", 5)
-            elseif ci == 1 then draw_label(surf_dst, res, &lc, "I-Beam", 6)
-            else draw_label(surf_dst, res, &lc, "Underline", 9) end
-            ci += 1
-        end
-
-        // 4. Font Size (left) & Padding (right)
-        local half_w: i32 = (cw_pt - 44) >> 1
-        lbl.y = cy + math.scale_q16(208, sc)
-        lbl.w = math.scale_q16(half_w, sc)
-        draw_label(surf_dst, res, &lbl, "FONT SIZE", 9)
-        local lbl2: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem11,
-            x = cx + math.scale_q16(16 + half_w + 12, sc), y = cy + math.scale_q16(208, sc),
-            w = math.scale_q16(half_w, sc), h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0,
-        }
-        draw_label(surf_dst, res, &lbl2, "PADDING", 7)
-
-        local pct_b: [12]u8
-        local plen: u32 = append_u32(&pct_b[0], 0, 10, pr.font_size_pct)
-        pct_b[plen] = '%' as u8; plen += 1
-        local fsw: i32 = math.divide_unsigned_64(half_w as u64, 3) as i32
-        local fi: i32 = 0
-        while fi < 3 do
-            local ffr: FrameRect = { x = cx + math.scale_q16(16 + fi * fsw, sc), y = cy + math.scale_q16(228, sc), w = math.scale_q16_min1(fsw - 3, sc), h = math.scale_q16_min1(28, sc) }
-            local ffl: u32 = alpha_u8 << 8
-            if st.prefs_hover == 160 + fi then ffl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &ffr, scm, ffl)
-            local lf: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = ffr.x, y = ffr.y, w = ffr.w, h = ffr.h, fg = fg_main, align = 1 }
-            if fi == 0 then draw_label(surf_dst, res, &lf, "-", 1)
-            elseif fi == 1 then draw_label(surf_dst, res, &lf, &pct_b[0], plen as u64)
-            else draw_label(surf_dst, res, &lf, "+", 1) end
-
-            local pfr: FrameRect = { x = cx + math.scale_q16(16 + half_w + 12 + fi * fsw, sc), y = ffr.y, w = ffr.w, h = ffr.h }
-            local is_pad: bool = (fi == 0 and pr.padding_pt <= 7) or (fi == 1 and pr.padding_pt > 7 and pr.padding_pt < 14) or (fi == 2 and pr.padding_pt >= 14)
-            local pfl: u32 = alpha_u8 << 8
-            if is_pad then pfl |= 1 end
-            if st.prefs_hover == 170 + fi then pfl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &pfr, scm, pfl)
-            local lpd: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem10, x = pfr.x, y = pfr.y, w = pfr.w, h = pfr.h, fg = fg_main, align = 1 }
-            if is_pad then lpd.fg = on_acc; lpd.face = font.FACE_SANS_SEMIBOLD as u32 end
-            if fi == 0 then draw_label(surf_dst, res, &lpd, "Compact", 7)
-            elseif fi == 1 then draw_label(surf_dst, res, &lpd, "Normal", 6)
-            else draw_label(surf_dst, res, &lpd, "Roomy", 5) end
-            fi += 1
-        end
-
-        // 5. Live Mini Terminal Preview Card (real bg + real prompt + real ANSI colors!)
-        local pv_x: i32 = cx + math.scale_q16(16, sc)
-        local pv_y: i32 = cy + math.scale_q16(276, sc)
-        local pv_w: i32 = math.scale_q16_min1(cw_pt - 32, sc)
-        local pv_h: i32 = math.scale_q16_min1(118, sc)
         local sdef_pv: *const tcfg.ColorSchemeDef = &st.cfg.schemes[eff_si]
+
+        // 1. Profile Header: Active profile name (15pt Bold) + "Active Profile" badge + scheme label
+        local hdr_y: i32 = cy + math.scale_q16(lay.prof_hdr_y, sc)
+        local hdr_h: i32 = math.scale_q16_min1(28, sc)
+        local name_w_px: i32 = math.scale_q16(120, sc)
+        if (res.fonts as u64) ~= 0 then
+            local dp_n: font.DrawParams = { face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem15, fg_argb = pal.fg_primary, ..0 }
+            local tw_q6: i32 = font.measure_text(res.fonts, &dp_n, &pr.name[0], pr.name_len as u64)
+            name_w_px = ((tw_q6 + 63) >> 6) + math.scale_q16_min1(2, sc)
+            if name_w_px > avail_px - math.scale_q16(180, sc) then
+                name_w_px = avail_px - math.scale_q16(180, sc)
+            end
+        end
+        local l_pname: LabelSpec = {
+            face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem15,
+            x = x0, y = hdr_y, w = name_w_px, h = hdr_h, fg = pal.fg_primary, align = 0,
+        }
+        draw_label(surf_dst, res, &l_pname, &pr.name[0], pr.name_len as u64)
+
+        // "Active Profile" soft accent pill badge
+        local badge_x: i32 = x0 + name_w_px + math.scale_q16(10, sc)
+        local badge_w: i32 = math.scale_q16_min1(86, sc)
+        local badge_h: i32 = math.scale_q16_min1(20, sc)
+        local badge_y: i32 = hdr_y + ((hdr_h - badge_h) >> 1)
+        local bbox: surf.RoundedBoxSpec = {
+            x = badge_x, y = badge_y, width = badge_w, height = badge_h,
+            radius_px = badge_h >> 1,
+            fill_top = pal.accent_soft, fill_bottom = pal.accent_soft, ..0,
+        }
+        surf.draw_rounded_box(surf_dst, &bbox)
+        local l_bdg: LabelSpec = {
+            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem10,
+            x = badge_x, y = badge_y, w = badge_w, h = badge_h, fg = pal.accent_text, align = 1,
+        }
+        draw_label(surf_dst, res, &l_bdg, "Active Profile", 14)
+
+        // Scheme label right-aligned
+        local l_scn: LabelSpec = {
+            face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11,
+            x = badge_x + badge_w + math.scale_q16(8, sc), y = hdr_y,
+            w = (x0 + avail_px) - (badge_x + badge_w + math.scale_q16(8, sc)), h = hdr_h,
+            fg = pal.fg_secondary, align = 2,
+        }
+        if l_scn.w > 24 then
+            draw_label(surf_dst, res, &l_scn, &sdef_pv.label[0], sdef_pv.label_len as u64)
+        end
+
+        // 2. Live Mini Terminal Preview Card (72pt tall)
+        local pv_y: i32 = cy + math.scale_q16(lay.prof_prev_y, sc)
+        local pv_h: i32 = math.scale_q16_min1(lay.prof_prev_h, sc)
         local pvbox: surf.RoundedBoxSpec = {
-            x = pv_x, y = pv_y, width = pv_w, height = pv_h, radius_px = math.scale_q16_min1(6, sc),
-            fill_top = color.scale_alpha(sdef_pv.bg, alpha_u8), fill_bottom = color.scale_alpha(sdef_pv.bg, alpha_u8),
-            border_color = color.scale_alpha(scm.tab_sep, alpha_u8), highlight_color = 0, ..0,
+            x = x0, y = pv_y, width = avail_px, height = pv_h,
+            radius_px = math.scale_q16_min1(8, sc),
+            fill_top = sdef_pv.bg, fill_bottom = sdef_pv.bg,
+            border_color = pal.card_border, highlight_color = pal.card_hi, ..0,
         }
         surf.draw_bordered_box(surf_dst, &pvbox)
 
-        local lfr1: FrameRect = { x = pv_x + math.scale_q16(12, sc), y = pv_y + math.scale_q16(12, sc), w = pv_w - math.scale_q16(24, sc), h = math.scale_q16_min1(20, sc) }
-        draw_prefs_prompt_sample(st, surf_dst, res, &lfr1, 1, alpha_u8)
+        local lfr1: FrameRect = {
+            x = x0 + math.scale_q16(14, sc), y = pv_y + math.scale_q16(8, sc),
+            w = avail_px - math.scale_q16(28, sc), h = math.scale_q16_min1(18, sc),
+        }
+        draw_prefs_prompt_sample(st, surf_dst, res, &lfr1, 1, 255)
 
-        // Simulated colorized `ls` output row
-        local l_dir: LabelSpec = { face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem12, x = lfr1.x, y = pv_y + math.scale_q16(36, sc), w = math.scale_q16(130, sc), h = lfr1.h, fg = color.scale_alpha(sdef_pv.ansi[12], alpha_u8), align = 0 }
+        local l_dir: LabelSpec = {
+            face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem11,
+            x = lfr1.x, y = pv_y + math.scale_q16(29, sc),
+            w = math.scale_q16(126, sc), h = math.scale_q16_min1(16, sc),
+            fg = sdef_pv.ansi[12], align = 0,
+        }
         draw_label(surf_dst, res, &l_dir, "Applications/", 13)
-        l_dir.x += math.scale_q16(124, sc); l_dir.fg = color.scale_alpha(sdef_pv.ansi[10], alpha_u8)
+        l_dir.x += math.scale_q16(118, sc); l_dir.fg = sdef_pv.ansi[10]
         draw_label(surf_dst, res, &l_dir, "shell.exe*", 10)
-        l_dir.x += math.scale_q16(96, sc); l_dir.fg = color.scale_alpha(sdef_pv.ansi[11], alpha_u8)
+        l_dir.x += math.scale_q16(92, sc); l_dir.fg = sdef_pv.ansi[11]
         draw_label(surf_dst, res, &l_dir, "config.toml", 11)
+        l_dir.x += math.scale_q16(102, sc); l_dir.fg = sdef_pv.ansi[14]
+        draw_label(surf_dst, res, &l_dir, "README.md", 9)
 
-        // ANSI-8 palette strip along bottom of preview card!
-        local bar_w: i32 = math.divide_unsigned_64((pv_w - math.scale_q16(24, sc)) as u64, 8) as i32
-        local bar_h: i32 = math.scale_q16_min1(10, sc)
+        // 8-color ANSI strip along bottom of preview card
+        local strip_w: i32 = avail_px - math.scale_q16(28, sc)
+        local bar_w: i32 = math.divide_unsigned_64(strip_w as u64, 8) as i32
+        local bar_h: i32 = math.scale_q16_min1(7, sc)
         local bi: i32 = 0
         while bi < 8 do
-            local bc: u32 = color.scale_alpha(sdef_pv.ansi[(bi + 8) as u32], alpha_u8)
+            local bc: u32 = sdef_pv.ansi[(bi + 8) as u32]
             local bsp: surf.RoundedBoxSpec = {
-                x = lfr1.x + bi * bar_w, y = pv_y + pv_h - bar_h - math.scale_q16(12, sc),
+                x = lfr1.x + bi * bar_w, y = pv_y + pv_h - bar_h - math.scale_q16(9, sc),
                 width = bar_w - math.scale_q16_min1(4, sc), height = bar_h,
                 radius_px = math.scale_q16_min1(3, sc), fill_top = bc, fill_bottom = bc, ..0,
             }
             surf.draw_rounded_box(surf_dst, &bsp)
             bi += 1
         end
+
+        // 3. Color Scheme 4-Column Mini-Card Grid (ALL up to 16 schemes!)
+        local lbl: LabelSpec = {
+            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem10,
+            x = x0, y = cy + math.scale_q16(lay.scheme_lbl_y, sc),
+            w = avail_px, h = math.scale_q16_min1(16, sc), fg = pal.fg_dim, align = 0,
+        }
+        draw_label(surf_dst, res, &lbl, "COLOR SCHEME", 12)
+
+        local nsc: i32 = st.cfg.scheme_count as i32
+        if nsc > (tcfg.MAX_SCHEMES as i32) then nsc = tcfg.MAX_SCHEMES as i32 end
+        local cw_c: i32 = lay.scheme_card_w
+        local ch_c: i32 = lay.scheme_card_h
+        local gap_c: i32 = lay.scheme_gap
+        local ring_px: i32 = math.scale_q16_min1(2, sc)
+        local well_h_px: i32 = math.scale_q16_min1(34, sc)
+        local dot_sz: i32 = math.scale_q16_min1(6, sc)
+        local dot_gap: i32 = math.scale_q16_min1(3, sc)
+        local si: i32 = 0
+        while si < nsc do
+            local row: i32 = si >> 2
+            local col: i32 = si & 3
+            local card_x_pt: i32 = x0_pt + col * (cw_c + gap_c)
+            local card_y_pt: i32 = lay.scheme_grid_y + row * (ch_c + gap_c)
+            local card_x: i32 = cx + math.scale_q16(card_x_pt, sc)
+            local card_y: i32 = cy + math.scale_q16(card_y_pt, sc)
+            local card_w: i32 = math.scale_q16_min1(cw_c, sc)
+            local card_h: i32 = math.scale_q16_min1(ch_c, sc)
+            local sdef: *const tcfg.ColorSchemeDef = &st.cfg.schemes[si as u32]
+            local is_sel: bool = ((si as u32) == eff_si and st.follow_system_style == 0)
+            local is_hov: bool = (st.prefs_hover == 130 + si)
+
+            // 2pt accent selection ring
+            if is_sel then
+                local rbox: surf.RoundedBoxSpec = {
+                    x = card_x - ring_px, y = card_y - ring_px,
+                    width = card_w + ring_px * 2, height = card_h + ring_px * 2,
+                    radius_px = math.scale_q16_min1(9, sc),
+                    fill_top = pal.accent, fill_bottom = pal.accent, ..0,
+                }
+                surf.draw_rounded_box(surf_dst, &rbox)
+            end
+
+            // Card outer shell
+            local c_fill_t: u32 = pal.card_bg_top
+            local c_fill_b: u32 = pal.card_bg_bot
+            if is_hov and (not is_sel) then
+                c_fill_t = pal.hover_bg
+                c_fill_b = pal.hover_bg
+            end
+            local cbox: surf.RoundedBoxSpec = {
+                x = card_x, y = card_y, width = card_w, height = card_h,
+                radius_px = math.scale_q16_min1(7, sc),
+                fill_top = c_fill_t, fill_bottom = c_fill_b,
+                border_color = pal.card_border, highlight_color = pal.card_hi, ..0,
+            }
+            surf.draw_bordered_box(surf_dst, &cbox)
+
+            // Top 34pt terminal preview well
+            local inset_w: i32 = math.scale_q16_min1(3, sc)
+            local well_x: i32 = card_x + inset_w
+            local well_y: i32 = card_y + inset_w
+            local well_w: i32 = card_w - inset_w * 2
+            local well_h: i32 = well_h_px - inset_w
+            local wbox: surf.RoundedBoxSpec = {
+                x = well_x, y = well_y, width = well_w, height = well_h,
+                radius_px = math.scale_q16_min1(5, sc),
+                fill_top = sdef.bg, fill_bottom = sdef.bg, ..0,
+            }
+            surf.draw_rounded_box(surf_dst, &wbox)
+
+            // Tiny "$_" prompt in scheme.fg on top-left of well
+            local l_mini: LabelSpec = {
+                face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem10,
+                x = well_x + math.scale_q16(6, sc), y = well_y + math.scale_q16(2, sc),
+                w = math.scale_q16(24, sc), h = math.scale_q16_min1(14, sc),
+                fg = sdef.fg, align = 0,
+            }
+            draw_label(surf_dst, res, &l_mini, "$_", 2)
+
+            // 6 crisp 6x6pt ANSI dots (ansi[1..6]) along bottom of preview well
+            local dots_total: i32 = 6 * dot_sz + 5 * dot_gap
+            local dx0: i32 = well_x + ((well_w - dots_total) >> 1)
+            local dy0: i32 = well_y + well_h - dot_sz - math.scale_q16_min1(5, sc)
+            local di: i32 = 0
+            while di < 6 do
+                local dc: u32 = sdef.ansi[(di + 1) as u32]
+                local dbox: surf.RoundedBoxSpec = {
+                    x = dx0 + di * (dot_sz + dot_gap), y = dy0,
+                    width = dot_sz, height = dot_sz, radius_px = dot_sz >> 1,
+                    fill_top = dc, fill_bottom = dc, ..0,
+                }
+                surf.draw_rounded_box(surf_dst, &dbox)
+                di += 1
+            end
+
+            // Bottom 24pt centered scheme label
+            local l_slbl: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem10,
+                x = card_x + math.scale_q16(4, sc), y = card_y + well_h_px,
+                w = card_w - math.scale_q16(8, sc), h = card_h - well_h_px,
+                fg = pal.fg_primary, align = 1,
+            }
+            if is_sel then l_slbl.face = font.FACE_SANS_SEMIBOLD as u32; l_slbl.fg = pal.accent_text end
+            draw_label(surf_dst, res, &l_slbl, &sdef.label[0], sdef.label_len as u64)
+            si += 1
+        end
+
+        // 4. Typography & Cursor Card (rounded grouped card with 3 x 52pt rows & 1px inset dividers)
+        lbl.y = cy + math.scale_q16(lay.typo_lbl_y, sc)
+        draw_label(surf_dst, res, &lbl, "TYPOGRAPHY & CURSOR", 19)
+
+        local tcy: i32 = cy + math.scale_q16(lay.typo_card_y, sc)
+        local rh_px: i32 = math.scale_q16_min1(lay.typo_row_h, sc)
+        local tcard_fr: FrameRect = { x = x0, y = tcy, w = avail_px, h = rh_px * 3 }
+        draw_prefs_card(surf_dst, &tcard_fr, sc, pal)
+
+        local pad_in: i32 = math.scale_q16(16, sc)
+        // Row 0: Text Size [- | NN% | +]
+        local r0y: i32 = tcy
+        local lt0: LabelSpec = {
+            face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem13,
+            x = x0 + pad_in, y = r0y + math.scale_q16(8, sc),
+            w = avail_px - math.scale_q16(172, sc), h = math.scale_q16_min1(18, sc),
+            fg = pal.fg_primary, align = 0,
+        }
+        local ld0: LabelSpec = {
+            face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10,
+            x = lt0.x, y = r0y + math.scale_q16(27, sc),
+            w = lt0.w, h = math.scale_q16_min1(16, sc),
+            fg = pal.fg_secondary, align = 0,
+        }
+        draw_label(surf_dst, res, &lt0, "Text Size", 9)
+        draw_label(surf_dst, res, &ld0, "Scale terminal font size (50%-250%)", 35)
+
+        local pct_b: [12]u8
+        local plen: u32 = append_u32(&pct_b[0], 0, 10, pr.font_size_pct)
+        pct_b[plen] = '%' as u8; plen += 1
+        local sx0_pt: i32 = x0_pt + avail_pt - 16 - 132
+        local fi: i32 = 0
+        while fi < 3 do
+            local ffr: FrameRect = {
+                x = cx + math.scale_q16(sx0_pt + fi * 44, sc),
+                y = r0y + math.scale_q16(12, sc),
+                w = math.scale_q16_min1(41, sc), h = math.scale_q16_min1(28, sc),
+            }
+            local ffl: u32 = 0
+            if st.prefs_hover == 160 + fi then ffl |= 2 end
+            draw_prefs_seg_btn(st, surf_dst, &ffr, pal, ffl)
+            local lf: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = ffr.x, y = ffr.y, w = ffr.w, h = ffr.h, fg = pal.fg_primary, align = 1 }
+            if fi == 0 then draw_label(surf_dst, res, &lf, "-", 1)
+            elseif fi == 1 then draw_label(surf_dst, res, &lf, &pct_b[0], plen as u64)
+            else draw_label(surf_dst, res, &lf, "+", 1) end
+            fi += 1
+        end
+
+        // Inset divider 0->1
+        fill_linear_rect(surf_dst, x0 + pad_in, tcy + rh_px, avail_px - pad_in * 2, border_h, pal.divider)
+
+        // Row 1: Cursor Shape [ Block | I-Beam | Underline ]
+        local r1y: i32 = tcy + rh_px
+        lt0.y = r1y + math.scale_q16(8, sc); lt0.w = avail_px - math.scale_q16(252, sc)
+        ld0.y = r1y + math.scale_q16(27, sc); ld0.w = lt0.w
+        draw_label(surf_dst, res, &lt0, "Cursor Shape", 12)
+        draw_label(surf_dst, res, &ld0, "Active terminal cursor indicator style", 38)
+
+        local cx0_pt: i32 = x0_pt + avail_pt - 16 - 216
+        local ci: i32 = 0
+        while ci < 3 do
+            local cfr: FrameRect = {
+                x = cx + math.scale_q16(cx0_pt + ci * 72, sc),
+                y = r1y + math.scale_q16(12, sc),
+                w = math.scale_q16_min1(69, sc), h = math.scale_q16_min1(28, sc),
+            }
+            local is_c: bool = (pr.cursor_shape == (ci as u8))
+            local cfl: u32 = 0
+            if is_c then cfl |= 1 end
+            if st.prefs_hover == 150 + ci then cfl |= 2 end
+            draw_prefs_seg_btn(st, surf_dst, &cfr, pal, cfl)
+            local lc: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = cfr.x, y = cfr.y, w = cfr.w, h = cfr.h, fg = pal.fg_primary, align = 1 }
+            if is_c then lc.fg = pal.accent_ink; lc.face = font.FACE_SANS_SEMIBOLD as u32 end
+            if ci == 0 then draw_label(surf_dst, res, &lc, "Block", 5)
+            elseif ci == 1 then draw_label(surf_dst, res, &lc, "I-Beam", 6)
+            else draw_label(surf_dst, res, &lc, "Underline", 9) end
+            ci += 1
+        end
+
+        // Inset divider 1->2
+        fill_linear_rect(surf_dst, x0 + pad_in, tcy + rh_px * 2, avail_px - pad_in * 2, border_h, pal.divider)
+
+        // Row 2: Window Padding [ Compact | Normal | Roomy ]
+        local r2y: i32 = tcy + rh_px * 2
+        lt0.y = r2y + math.scale_q16(8, sc)
+        ld0.y = r2y + math.scale_q16(27, sc)
+        draw_label(surf_dst, res, &lt0, "Window Padding", 14)
+        draw_label(surf_dst, res, &ld0, "Inner margin around terminal cells", 34)
+
+        local pi: i32 = 0
+        while pi < 3 do
+            local pfr: FrameRect = {
+                x = cx + math.scale_q16(cx0_pt + pi * 72, sc),
+                y = r2y + math.scale_q16(12, sc),
+                w = math.scale_q16_min1(69, sc), h = math.scale_q16_min1(28, sc),
+            }
+            local is_pad: bool = (pi == 0 and pr.padding_pt <= 7) or (pi == 1 and pr.padding_pt > 7 and pr.padding_pt < 14) or (pi == 2 and pr.padding_pt >= 14)
+            local pfl: u32 = 0
+            if is_pad then pfl |= 1 end
+            if st.prefs_hover == 170 + pi then pfl |= 2 end
+            draw_prefs_seg_btn(st, surf_dst, &pfr, pal, pfl)
+            local lpd: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = pfr.x, y = pfr.y, w = pfr.w, h = pfr.h, fg = pal.fg_primary, align = 1 }
+            if is_pad then lpd.fg = pal.accent_ink; lpd.face = font.FACE_SANS_SEMIBOLD as u32 end
+            if pi == 0 then draw_label(surf_dst, res, &lpd, "Compact", 7)
+            elseif pi == 1 then draw_label(surf_dst, res, &lpd, "Normal", 6)
+            else draw_label(surf_dst, res, &lpd, "Roomy", 5) end
+            pi += 1
+        end
     end
 
-    function paint_prefs_prompt_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors, content: *const FrameRect, alpha_u8: u32)
+    function paint_prefs_prompt_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, pal: *const ui.ThemeSurfacePalette, lay: *const PrefsLayout, content: *const FrameRect)
         local sc: u32 = st.scale_q16
         local cx: i32 = content.x
-        local cy: i32 = content.y
-        local cw_pt: i32 = content.w
-        local fg_main: u32 = color.scale_alpha(scm.pop_fg, alpha_u8)
-        local fg_dim: u32 = color.scale_alpha(scm.pop_dim, alpha_u8)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local on_acc: u32 = color.scale_alpha(color.contrast_ink(acc500), alpha_u8)
-        local ppem11: u32 = chrome_ppem(st, 11)
+        local cy: i32 = content.y - math.scale_q16(st.prefs_scroll_y, sc)
+        local x0_pt: i32 = lay.pad
+        local avail_pt: i32 = lay.avail_w
+        local x0: i32 = cx + math.scale_q16(x0_pt, sc)
+        local avail_px: i32 = math.scale_q16_min1(avail_pt, sc)
+        local pad_in: i32 = math.scale_q16(16, sc)
+        local border_h: i32 = math.scale_q16_min1(1, sc)
+
+        local ppem13: u32 = chrome_ppem(st, 13)
         local ppem12: u32 = chrome_ppem(st, 12)
+        local ppem11: u32 = chrome_ppem(st, 11)
         local ppem10: u32 = chrome_ppem(st, 10)
-        local light: bool = (scm.is_light ~= 0)
         local eff_si: u32 = effective_scheme(st)
         local sdef: *const tcfg.ColorSchemeDef = &st.cfg.schemes[eff_si]
 
-        // 1. Live Prompt Preview Box (shows OK prompt + Error prompt live!)
-        local pv_x: i32 = cx + math.scale_q16(16, sc)
-        local pv_y: i32 = cy + math.scale_q16(14, sc)
-        local pv_w: i32 = math.scale_q16_min1(cw_pt - 32, sc)
-        local pv_h: i32 = math.scale_q16_min1(64, sc)
+        // 1. Live OK & Error Prompt Preview Card (74pt tall)
+        local pv_y: i32 = cy + math.scale_q16(lay.prm_prev_y, sc)
+        local pv_h: i32 = math.scale_q16_min1(lay.prm_prev_h, sc)
         local pvbox: surf.RoundedBoxSpec = {
-            x = pv_x, y = pv_y, width = pv_w, height = pv_h, radius_px = math.scale_q16_min1(6, sc),
-            fill_top = color.scale_alpha(sdef.bg, alpha_u8), fill_bottom = color.scale_alpha(sdef.bg, alpha_u8),
-            border_color = color.scale_alpha(scm.tab_sep, alpha_u8), highlight_color = 0, ..0,
+            x = x0, y = pv_y, width = avail_px, height = pv_h,
+            radius_px = math.scale_q16_min1(8, sc),
+            fill_top = sdef.bg, fill_bottom = sdef.bg,
+            border_color = pal.card_border, highlight_color = pal.card_hi, ..0,
         }
         surf.draw_bordered_box(surf_dst, &pvbox)
-        local l_ok: FrameRect = { x = pv_x + math.scale_q16(12, sc), y = pv_y + math.scale_q16(10, sc), w = pv_w - math.scale_q16(24, sc), h = math.scale_q16_min1(20, sc) }
-        draw_prefs_prompt_sample(st, surf_dst, res, &l_ok, 1, alpha_u8)
-        local l_err: FrameRect = { x = l_ok.x, y = pv_y + math.scale_q16(34, sc), w = l_ok.w, h = l_ok.h }
-        draw_prefs_prompt_sample(st, surf_dst, res, &l_err, 0, alpha_u8)
+        local l_ok: FrameRect = { x = x0 + math.scale_q16(14, sc), y = pv_y + math.scale_q16(12, sc), w = avail_px - math.scale_q16(28, sc), h = math.scale_q16_min1(22, sc) }
+        draw_prefs_prompt_sample(st, surf_dst, res, &l_ok, 1, 255)
+        local l_err: FrameRect = { x = l_ok.x, y = pv_y + math.scale_q16(40, sc), w = l_ok.w, h = l_ok.h }
+        draw_prefs_prompt_sample(st, surf_dst, res, &l_err, 0, 255)
 
-        // 2. Preset 5-pill bar
+        // 2. Preset Card (5 full-width spacious buttons)
         local lbl: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem11,
-            x = pv_x, y = cy + math.scale_q16(86, sc), w = pv_w, h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0,
+            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem10,
+            x = x0, y = cy + math.scale_q16(lay.prm_preset_ly, sc),
+            w = avail_px, h = math.scale_q16_min1(16, sc), fg = pal.fg_dim, align = 0,
         }
-        draw_label(surf_dst, res, &lbl, "PRESET", 6)
-        local psw: i32 = math.divide_unsigned_64((cw_pt - 32) as u64, 5) as i32
+        draw_label(surf_dst, res, &lbl, "PROMPT PRESET", 13)
+
+        local pcy: i32 = cy + math.scale_q16(lay.prm_preset_cy, sc)
+        local pch: i32 = math.scale_q16_min1(52, sc)
+        local pcard_fr: FrameRect = { x = x0, y = pcy, w = avail_px, h = pch }
+        draw_prefs_card(surf_dst, &pcard_fr, sc, pal)
+
+        local inner_w_pt: i32 = avail_pt - 24
+        local psw_pt: i32 = math.divide_unsigned_64(inner_w_pt as u64, 5) as i32
         local pi: i32 = 0
         while pi < 5 do
-            local fr: FrameRect = { x = cx + math.scale_q16(16 + pi * psw, sc), y = cy + math.scale_q16(104, sc), w = math.scale_q16_min1(psw - 4, sc), h = math.scale_q16_min1(28, sc) }
+            local fr: FrameRect = {
+                x = cx + math.scale_q16(x0_pt + 12 + pi * psw_pt, sc),
+                y = pcy + math.scale_q16(11, sc),
+                w = math.scale_q16_min1(psw_pt - 6, sc), h = math.scale_q16_min1(30, sc),
+            }
             local is_a: bool = (st.prompt_cfg.preset == (pi as u8))
-            local fl: u32 = alpha_u8 << 8
+            local fl: u32 = 0
             if is_a then fl |= 1 end
             if st.prefs_hover == 200 + pi then fl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &fr, scm, fl)
-            local lp: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem10, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = fg_main, align = 1 }
-            if is_a then lp.fg = on_acc; lp.face = font.FACE_SANS_SEMIBOLD as u32 end
+            draw_prefs_seg_btn(st, surf_dst, &fr, pal, fl)
+            local lp: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = pal.fg_primary, align = 1 }
+            if is_a then lp.fg = pal.accent_ink; lp.face = font.FACE_SANS_SEMIBOLD as u32 end
             if pi == 0 then draw_label(surf_dst, res, &lp, "Oh My Zsh", 9)
             elseif pi == 1 then draw_label(surf_dst, res, &lp, "Minimal", 7)
             elseif pi == 2 then draw_label(surf_dst, res, &lp, "Classic", 7)
@@ -8013,28 +8503,45 @@ region text
             pi += 1
         end
 
-        // 3. Symbol (left 5 pills) + Path Style (right 3 pills)
-        local left_w: i32 = 195
-        lbl.y = cy + math.scale_q16(144, sc)
-        draw_label(surf_dst, res, &lbl, "SYMBOL", 6)
-        local lbl_p: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem11,
-            x = cx + math.scale_q16(16 + left_w + 14, sc), y = cy + math.scale_q16(144, sc),
-            w = math.scale_q16(cw_pt - 32 - left_w - 14, sc), h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0,
-        }
-        draw_label(surf_dst, res, &lbl_p, "PATH STYLE", 10)
+        // 3. Symbol & Path Style Card (2 x 52pt rows)
+        lbl.y = cy + math.scale_q16(lay.prm_sym_ly, sc)
+        draw_label(surf_dst, res, &lbl, "SYMBOL & PATH", 13)
 
-        local ssw: i32 = math.divide_unsigned_64(left_w as u64, 5) as i32
+        local scy: i32 = cy + math.scale_q16(lay.prm_sym_cy, sc)
+        local rh52: i32 = math.scale_q16_min1(52, sc)
+        local scard_fr: FrameRect = { x = x0, y = scy, w = avail_px, h = rh52 * 2 }
+        draw_prefs_card(surf_dst, &scard_fr, sc, pal)
+
+        local lt: LabelSpec = {
+            face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem13,
+            x = x0 + pad_in, y = scy + math.scale_q16(8, sc),
+            w = avail_px - math.scale_q16(236, sc), h = math.scale_q16_min1(18, sc),
+            fg = pal.fg_primary, align = 0,
+        }
+        local ld: LabelSpec = {
+            face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10,
+            x = lt.x, y = scy + math.scale_q16(27, sc),
+            w = lt.w, h = math.scale_q16_min1(16, sc),
+            fg = pal.fg_secondary, align = 0,
+        }
+        draw_label(surf_dst, res, &lt, "Prompt Symbol", 13)
+        draw_label(surf_dst, res, &ld, "Glyph shown before your command", 31)
+
+        local sym_x0_pt: i32 = x0_pt + avail_pt - 16 - 200
         local syi: i32 = 0
         while syi < 5 do
-            local fr: FrameRect = { x = cx + math.scale_q16(16 + syi * ssw, sc), y = cy + math.scale_q16(162, sc), w = math.scale_q16_min1(ssw - 3, sc), h = math.scale_q16_min1(28, sc) }
+            local fr: FrameRect = {
+                x = cx + math.scale_q16(sym_x0_pt + syi * 40, sc),
+                y = scy + math.scale_q16(12, sc),
+                w = math.scale_q16_min1(37, sc), h = math.scale_q16_min1(28, sc),
+            }
             local is_a: bool = (st.prompt_cfg.symbol == (syi as u8))
-            local fl: u32 = alpha_u8 << 8
+            local fl: u32 = 0
             if is_a then fl |= 1 end
             if st.prefs_hover == 210 + syi then fl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &fr, scm, fl)
-            local ls: LabelSpec = { face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem12, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = fg_main, align = 1 }
-            if is_a then ls.fg = on_acc end
+            draw_prefs_seg_btn(st, surf_dst, &fr, pal, fl)
+            local ls: LabelSpec = { face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem12, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = pal.fg_primary, align = 1 }
+            if is_a then ls.fg = pal.accent_ink end
             local sb: [4]u8
             if syi == 0 then sb[0] = 0xC2; sb[1] = 0xBB; draw_label(surf_dst, res, &ls, &sb[0], 2)
             elseif syi == 1 then sb[0] = 0xE2; sb[1] = 0x80; sb[2] = 0xBA; draw_label(surf_dst, res, &ls, &sb[0], 3)
@@ -8044,138 +8551,209 @@ region text
             syi += 1
         end
 
-        local px0_pt: i32 = 16 + left_w + 14
-        local pw_s: i32 = cw_pt - 16 - px0_pt
-        local pstw: i32 = math.divide_unsigned_64(pw_s as u64, 3) as i32
+        fill_linear_rect(surf_dst, x0 + pad_in, scy + rh52, avail_px - pad_in * 2, border_h, pal.divider)
+
+        local r1y: i32 = scy + rh52
+        lt.y = r1y + math.scale_q16(8, sc)
+        ld.y = r1y + math.scale_q16(27, sc)
+        draw_label(surf_dst, res, &lt, "Path Style", 10)
+        draw_label(surf_dst, res, &ld, "How working directories appear", 30)
+
+        local pst_x0_pt: i32 = x0_pt + avail_pt - 16 - 204
         local pst: i32 = 0
         while pst < 3 do
-            local fr: FrameRect = { x = cx + math.scale_q16(px0_pt + pst * pstw, sc), y = cy + math.scale_q16(162, sc), w = math.scale_q16_min1(pstw - 3, sc), h = math.scale_q16_min1(28, sc) }
+            local fr: FrameRect = {
+                x = cx + math.scale_q16(pst_x0_pt + pst * 68, sc),
+                y = r1y + math.scale_q16(12, sc),
+                w = math.scale_q16_min1(65, sc), h = math.scale_q16_min1(28, sc),
+            }
             local is_a: bool = (st.prompt_cfg.path_style == (pst as u8))
-            local fl: u32 = alpha_u8 << 8
+            local fl: u32 = 0
             if is_a then fl |= 1 end
             if st.prefs_hover == 250 + pst then fl |= 2 end
-            draw_prefs_seg_btn(st, surf_dst, &fr, scm, fl)
-            local ls: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem10, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = fg_main, align = 1 }
-            if is_a then ls.fg = on_acc; ls.face = font.FACE_SANS_SEMIBOLD as u32 end
+            draw_prefs_seg_btn(st, surf_dst, &fr, pal, fl)
+            local ls: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem11, x = fr.x, y = fr.y, w = fr.w, h = fr.h, fg = pal.fg_primary, align = 1 }
+            if is_a then ls.fg = pal.accent_ink; ls.face = font.FACE_SANS_SEMIBOLD as u32 end
             if pst == 0 then draw_label(surf_dst, res, &ls, "Short", 5)
             elseif pst == 1 then draw_label(surf_dst, res, &ls, "Tilde", 5)
             else draw_label(surf_dst, res, &ls, "Full", 4) end
             pst += 1
         end
 
-        // 4. Colors (Symbol OK 6 swatches, Error 3 swatches, Path 6 swatches)
-        lbl.y = cy + math.scale_q16(204, sc)
-        draw_label(surf_dst, res, &lbl, "SYMBOL COLOR", 12)
-        local lbl_e: LabelSpec = {
-            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem11,
-            x = cx + math.scale_q16(248, sc), y = cy + math.scale_q16(204, sc),
-            w = math.scale_q16(160, sc), h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0,
-        }
-        draw_label(surf_dst, res, &lbl_e, "ERROR COLOR", 11)
+        // 4. Prompt Colors Card (3 rows x 46pt, full 7-color swatch rows!)
+        lbl.y = cy + math.scale_q16(lay.prm_col_ly, sc)
+        draw_label(surf_dst, res, &lbl, "PROMPT COLORS", 13)
 
+        local ccy: i32 = cy + math.scale_q16(lay.prm_col_cy, sc)
+        local crh: i32 = math.scale_q16_min1(lay.prm_col_row_h, sc)
+        local ccard_fr: FrameRect = { x = x0, y = ccy, w = avail_px, h = crh * 3 }
+        draw_prefs_card(surf_dst, &ccard_fr, sc, pal)
+
+        local sw_x0_pt: i32 = x0_pt + avail_pt - 16 - 206
         local dot: i32 = math.scale_q16_min1(22, sc)
         local rp: i32 = math.scale_q16_min1(2, sc)
-        local ci: i32 = 0
-        while ci < 6 do
-            local col_argb: u32 = color.scale_alpha(sdef.ansi[shcfg.color_to_ansi16(ci as u8) & 15], alpha_u8)
-            // OK color row (y = 224)
-            local ox: i32 = cx + math.scale_q16(16 + ci * 30, sc)
-            local oy: i32 = cy + math.scale_q16(224, sc)
-            if st.prompt_cfg.ok_color == (ci as u8) or st.prefs_hover == 220 + ci then
-                local rb: surf.RoundedBoxSpec = { x = ox - rp, y = oy - rp, width = dot + rp * 2, height = dot + rp * 2, radius_px = (dot + rp * 2) >> 1, fill_top = fg_main, fill_bottom = fg_main, ..0 }
-                surf.draw_rounded_box(surf_dst, &rb)
+        local ri: i32 = 0
+        while ri < 3 do
+            local ry: i32 = ccy + ri * crh
+            if ri > 0 then
+                fill_linear_rect(surf_dst, x0 + pad_in, ry, avail_px - pad_in * 2, border_h, pal.divider)
             end
-            local sb: surf.RoundedBoxSpec = { x = ox, y = oy, width = dot, height = dot, radius_px = dot >> 1, fill_top = col_argb, fill_bottom = col_argb, border_color = color.scale_alpha(0x70000000, alpha_u8), ..0 }
-            surf.draw_bordered_box(surf_dst, &sb)
+            local lcr: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem12,
+                x = x0 + pad_in, y = ry, w = avail_px - math.scale_q16(240, sc), h = crh,
+                fg = pal.fg_primary, align = 0,
+            }
+            local sel_col: u8 = st.prompt_cfg.ok_color
+            local hit_base: i32 = 220
+            if ri == 0 then
+                draw_label(surf_dst, res, &lcr, "OK Symbol", 9)
+            elseif ri == 1 then
+                sel_col = st.prompt_cfg.err_color
+                hit_base = 230
+                draw_label(surf_dst, res, &lcr, "Error Symbol", 12)
+            else
+                sel_col = st.prompt_cfg.path_color
+                hit_base = 240
+                draw_label(surf_dst, res, &lcr, "Path Color", 10)
+            end
 
-            // Path color row (y = 280)
-            local py_c: i32 = cy + math.scale_q16(280, sc)
-            if st.prompt_cfg.path_color == (ci as u8) or st.prefs_hover == 240 + ci then
-                local rb2: surf.RoundedBoxSpec = { x = ox - rp, y = py_c - rp, width = dot + rp * 2, height = dot + rp * 2, radius_px = (dot + rp * 2) >> 1, fill_top = fg_main, fill_bottom = fg_main, ..0 }
-                surf.draw_rounded_box(surf_dst, &rb2)
+            local ci: i32 = 0
+            while ci < 7 do
+                local col_argb: u32 = sdef.ansi[shcfg.color_to_ansi16(ci as u8) & 15]
+                local sx: i32 = cx + math.scale_q16(sw_x0_pt + ci * 30, sc)
+                local sy: i32 = ry + ((crh - dot) >> 1)
+                if sel_col == (ci as u8) or st.prefs_hover == hit_base + ci then
+                    local ring_col: u32 = pal.fg_primary
+                    if sel_col == (ci as u8) then ring_col = pal.accent end
+                    local rb: surf.RoundedBoxSpec = {
+                        x = sx - rp, y = sy - rp, width = dot + rp * 2, height = dot + rp * 2,
+                        radius_px = (dot + rp * 2) >> 1, fill_top = ring_col, fill_bottom = ring_col, ..0,
+                    }
+                    surf.draw_rounded_box(surf_dst, &rb)
+                end
+                local sb: surf.RoundedBoxSpec = {
+                    x = sx, y = sy, width = dot, height = dot, radius_px = dot >> 1,
+                    fill_top = col_argb, fill_bottom = col_argb, border_color = pal.card_border, ..0,
+                }
+                surf.draw_bordered_box(surf_dst, &sb)
+                ci += 1
             end
-            local sb2: surf.RoundedBoxSpec = { x = ox, y = py_c, width = dot, height = dot, radius_px = dot >> 1, fill_top = col_argb, fill_bottom = col_argb, border_color = color.scale_alpha(0x70000000, alpha_u8), ..0 }
-            surf.draw_bordered_box(surf_dst, &sb2)
-            ci += 1
+            ri += 1
         end
 
-        // Error color 3 swatches (Red, Yellow, Magenta)
-        local ei: i32 = 0
-        while ei < 3 do
-            local ec_id: u8 = shcfg.COL_RED
-            if ei == 1 then ec_id = shcfg.COL_YELLOW elseif ei == 2 then ec_id = shcfg.COL_MAGENTA end
-            local ec_argb: u32 = color.scale_alpha(sdef.ansi[shcfg.color_to_ansi16(ec_id) & 15], alpha_u8)
-            local ex: i32 = cx + math.scale_q16(248 + ei * 30, sc)
-            local ey: i32 = cy + math.scale_q16(224, sc)
-            if st.prompt_cfg.err_color == ec_id or st.prefs_hover == 230 + ei then
-                local rbe: surf.RoundedBoxSpec = { x = ex - rp, y = ey - rp, width = dot + rp * 2, height = dot + rp * 2, radius_px = (dot + rp * 2) >> 1, fill_top = fg_main, fill_bottom = fg_main, ..0 }
-                surf.draw_rounded_box(surf_dst, &rbe)
-            end
-            local sbe: surf.RoundedBoxSpec = { x = ex, y = ey, width = dot, height = dot, radius_px = dot >> 1, fill_top = ec_argb, fill_bottom = ec_argb, border_color = color.scale_alpha(0x70000000, alpha_u8), ..0 }
-            surf.draw_bordered_box(surf_dst, &sbe)
-            ei += 1
-        end
+        // 5. Prompt Display Card (3 clean 52pt toggle rows: show_host, show_exit_code, show_banner)
+        lbl.y = cy + math.scale_q16(lay.prm_disp_ly, sc)
+        draw_label(surf_dst, res, &lbl, "DISPLAY OPTIONS", 15)
 
-        lbl.y = cy + math.scale_q16(260, sc)
-        draw_label(surf_dst, res, &lbl, "PATH COLOR", 10)
+        local dcy: i32 = cy + math.scale_q16(lay.prm_disp_cy, sc)
+        local dcard_fr: FrameRect = { x = x0, y = dcy, w = avail_px, h = rh52 * 3 }
+        draw_prefs_card(surf_dst, &dcard_fr, sc, pal)
 
-        // 5. Two clean toggles (Show Exit Code on Error, Show Startup Banner)
         local ti: i32 = 0
-        while ti < 2 do
-            local ry: i32 = cy + math.scale_q16(324 + ti * 36, sc)
-            local rh: i32 = math.scale_q16_min1(34, sc)
-            if st.prefs_hover == 260 + ti then
+        while ti < 3 do
+            local ry: i32 = dcy + ti * rh52
+            if ti > 0 then
+                fill_linear_rect(surf_dst, x0 + pad_in, ry, avail_px - pad_in * 2, border_h, pal.divider)
+            end
+            local hid_t: i32 = 262
+            if ti == 1 then hid_t = 260 elseif ti == 2 then hid_t = 261 end
+            local is_hov: bool = (st.prefs_hover == hid_t)
+            if is_hov then
                 local hbox: surf.RoundedBoxSpec = {
-                    x = cx + math.scale_q16(10, sc), y = ry, width = math.scale_q16_min1(cw_pt - 20, sc), height = rh,
-                    radius_px = math.scale_q16_min1(5, sc),
-                    fill_top = color.scale_alpha(scm.tab_hov_bg, alpha_u8), fill_bottom = color.scale_alpha(scm.tab_hov_bg, alpha_u8), ..0,
+                    x = x0 + math.scale_q16(4, sc), y = ry + math.scale_q16(3, sc),
+                    width = avail_px - math.scale_q16(8, sc), height = rh52 - math.scale_q16(6, sc),
+                    radius_px = math.scale_q16_min1(6, sc),
+                    fill_top = pal.hover_bg, fill_bottom = pal.hover_bg, ..0,
                 }
                 surf.draw_rounded_box(surf_dst, &hbox)
             end
-            local lt: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem12, x = pv_x, y = ry, w = pv_w - math.scale_q16(48, sc), h = rh, fg = fg_main, align = 0 }
+            local ldt: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem13,
+                x = x0 + pad_in, y = ry + math.scale_q16(8, sc),
+                w = avail_px - math.scale_q16(84, sc), h = math.scale_q16_min1(18, sc),
+                fg = pal.fg_primary, align = 0,
+            }
+            local ldd: LabelSpec = {
+                face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10,
+                x = ldt.x, y = ry + math.scale_q16(27, sc),
+                w = ldt.w, h = math.scale_q16_min1(16, sc),
+                fg = pal.fg_secondary, align = 0,
+            }
             local is_on: bool = false
             if ti == 0 then
+                is_on = (st.prompt_cfg.show_host ~= 0)
+                draw_label(surf_dst, res, &ldt, "Show Host Prefix (ruby:)", 24)
+                draw_label(surf_dst, res, &ldd, "Prefix prompt with ruby: machine name", 37)
+            elseif ti == 1 then
                 is_on = (st.prompt_cfg.show_exit_code ~= 0)
-                draw_label(surf_dst, res, &lt, "Show exit code badge [1] on error", 33)
+                draw_label(surf_dst, res, &ldt, "Show Exit Code on Error", 23)
+                draw_label(surf_dst, res, &ldd, "Display [1] badge when the last command fails", 45)
             else
                 is_on = (st.prompt_cfg.show_banner ~= 0)
-                draw_label(surf_dst, res, &lt, "Show startup banner on new shells", 33)
+                draw_label(surf_dst, res, &ldt, "Show Startup Banner", 19)
+                draw_label(surf_dst, res, &ldd, "Print system summary when opening a new shell", 45)
             end
-            local swf: u32 = alpha_u8 << 8
-            if is_on then swf |= 1 end
-            if light then swf |= 2 end
-            if st.prefs_hover == 260 + ti then swf |= 4 end
-            draw_pill_switch(surf_dst, cx + math.scale_q16(cw_pt - 50, sc), ry + math.scale_q16(8, sc), sc, acc500, swf)
+            local sw_fl: u32 = 0
+            if is_on then sw_fl |= 1 end
+            if is_hov then sw_fl |= 2 end
+            draw_prefs_pill_switch(surf_dst, x0 + avail_px - math.scale_q16(52, sc), ry + math.scale_q16(16, sc), sc, pal, sw_fl)
             ti += 1
         end
     end
 
-    function paint_prefs_behavior_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors, content: *const FrameRect, alpha_u8: u32)
+    function paint_prefs_behavior_tab(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, pal: *const ui.ThemeSurfacePalette, lay: *const PrefsLayout, content: *const FrameRect)
         local sc: u32 = st.scale_q16
         local cx: i32 = content.x
-        local cy: i32 = content.y
-        local cw_pt: i32 = content.w
-        local fg_main: u32 = color.scale_alpha(scm.pop_fg, alpha_u8)
-        local fg_dim: u32 = color.scale_alpha(scm.pop_dim, alpha_u8)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local light: bool = (scm.is_light ~= 0)
+        local cy: i32 = content.y - math.scale_q16(st.prefs_scroll_y, sc)
+        local x0_pt: i32 = lay.pad
+        local avail_pt: i32 = lay.avail_w
+        local x0: i32 = cx + math.scale_q16(x0_pt, sc)
+        local avail_px: i32 = math.scale_q16_min1(avail_pt, sc)
+        local pad_in: i32 = math.scale_q16(16, sc)
+        local border_h: i32 = math.scale_q16_min1(1, sc)
         local ppem13: u32 = chrome_ppem(st, 13)
         local ppem10: u32 = chrome_ppem(st, 10)
 
+        local lbl: LabelSpec = {
+            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem10,
+            x = x0, y = cy + math.scale_q16(lay.beh_lbl_y, sc),
+            w = avail_px, h = math.scale_q16_min1(16, sc), fg = pal.fg_dim, align = 0,
+        }
+        draw_label(surf_dst, res, &lbl, "APPEARANCE & INTERACTION", 24)
+
+        local bcy: i32 = cy + math.scale_q16(lay.beh_card_y, sc)
+        local rh: i32 = math.scale_q16_min1(lay.beh_row_h, sc)
+        local bcard_fr: FrameRect = { x = x0, y = bcy, w = avail_px, h = rh * 6 }
+        draw_prefs_card(surf_dst, &bcard_fr, sc, pal)
+
         local bi: i32 = 0
-        while bi < 5 do
-            local ry: i32 = cy + math.scale_q16(20 + bi * 56, sc)
-            local rh: i32 = math.scale_q16_min1(52, sc)
-            if st.prefs_hover == 300 + bi then
+        while bi < 6 do
+            local ry: i32 = bcy + bi * rh
+            if bi > 0 then
+                fill_linear_rect(surf_dst, x0 + pad_in, ry, avail_px - pad_in * 2, border_h, pal.divider)
+            end
+            local is_hov: bool = (st.prefs_hover == 300 + bi)
+            if is_hov then
                 local hbox: surf.RoundedBoxSpec = {
-                    x = cx + math.scale_q16(10, sc), y = ry, width = math.scale_q16_min1(cw_pt - 20, sc), height = rh,
+                    x = x0 + math.scale_q16(4, sc), y = ry + math.scale_q16(3, sc),
+                    width = avail_px - math.scale_q16(8, sc), height = rh - math.scale_q16(6, sc),
                     radius_px = math.scale_q16_min1(6, sc),
-                    fill_top = color.scale_alpha(scm.tab_hov_bg, alpha_u8), fill_bottom = color.scale_alpha(scm.tab_hov_bg, alpha_u8), ..0,
+                    fill_top = pal.hover_bg, fill_bottom = pal.hover_bg, ..0,
                 }
                 surf.draw_rounded_box(surf_dst, &hbox)
             end
-            local lt: LabelSpec = { face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem13, x = cx + math.scale_q16(18, sc), y = ry + math.scale_q16(6, sc), w = math.scale_q16(cw_pt - 84, sc), h = math.scale_q16_min1(20, sc), fg = fg_main, align = 0 }
-            local ls: LabelSpec = { face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10, x = lt.x, y = ry + math.scale_q16(27, sc), w = lt.w, h = math.scale_q16_min1(16, sc), fg = fg_dim, align = 0 }
+            local lt: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem13,
+                x = x0 + pad_in, y = ry + math.scale_q16(8, sc),
+                w = avail_px - math.scale_q16(84, sc), h = math.scale_q16_min1(18, sc),
+                fg = pal.fg_primary, align = 0,
+            }
+            local ls: LabelSpec = {
+                face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10,
+                x = lt.x, y = ry + math.scale_q16(27, sc),
+                w = lt.w, h = math.scale_q16_min1(16, sc),
+                fg = pal.fg_secondary, align = 0,
+            }
             local is_on: bool = false
             if bi == 0 then
                 is_on = (st.cfg.follow_system_style ~= 0)
@@ -8193,61 +8771,70 @@ region text
                 is_on = (st.cfg.unsafe_paste_alert ~= 0)
                 draw_label(surf_dst, res, &lt, "Warn Before Unsafe Paste", 24)
                 draw_label(surf_dst, res, &ls, "Confirm multi-line or administrative commands", 45)
-            else
+            elseif bi == 4 then
                 is_on = (st.cfg.auto_hide_tab_bar ~= 0)
                 draw_label(surf_dst, res, &lt, "Auto-Hide Tab Bar", 17)
                 draw_label(surf_dst, res, &ls, "Hide the tab strip when only one tab is open", 44)
+            else
+                is_on = (st.cfg.alt_changes_tab ~= 0)
+                draw_label(surf_dst, res, &lt, "Alt+1..9 Switches Tabs", 22)
+                draw_label(surf_dst, res, &ls, "Jump directly to tabs with Alt+1 through Alt+9", 46)
             end
-            local swf: u32 = alpha_u8 << 8
-            if is_on then swf |= 1 end
-            if light then swf |= 2 end
-            if st.prefs_hover == 300 + bi then swf |= 4 end
-            draw_pill_switch(surf_dst, cx + math.scale_q16(cw_pt - 54, sc), ry + math.scale_q16(17, sc), sc, acc500, swf)
+            local sw_fl: u32 = 0
+            if is_on then sw_fl |= 1 end
+            if is_hov then sw_fl |= 2 end
+            draw_prefs_pill_switch(surf_dst, x0 + avail_px - math.scale_q16(52, sc), ry + math.scale_q16(16, sc), sc, pal, sw_fl)
             bi += 1
         end
 
         // TOML persistence footer
         local lf: LabelSpec = {
             face = font.FACE_SANS_REGULAR as u32, ppem_q6 = ppem10,
-            x = cx + math.scale_q16(18, sc), y = cy + math.scale_q16(368, sc),
-            w = math.scale_q16(cw_pt - 36, sc), h = math.scale_q16_min1(24, sc), fg = fg_dim, align = 0,
+            x = x0 + math.scale_q16(4, sc), y = cy + math.scale_q16(lay.beh_footer_y, sc),
+            w = avail_px - math.scale_q16(8, sc), h = math.scale_q16_min1(20, sc), fg = pal.fg_dim, align = 0,
         }
         draw_label(surf_dst, res, &lf, "Saved live to /Settings/Terminal/config.toml & /Settings/shell.toml", 67)
     end
 
-    function draw_prefs_traffic_light(st: *const State, surf_dst: *blit.BlitSurface, x_pt: i32, btn_id: u8, light: bool, enabled: bool)
+    function draw_prefs_traffic_light(st: *const State, surf_dst: *blit.BlitSurface, x_pt: i32, btn_id: u8, pal: *const ui.ThemeSurfacePalette)
         local sc: u32 = st.scale_q16
+        local light: bool = (pal.is_light ~= 0)
         local dot_sz: i32 = math.scale_q16_min1(12, sc)
         local hh: i32 = math.scale_q16_min1(PREFS_HDR_H_PT, sc)
         local x: i32 = math.scale_q16(x_pt, sc)
         local y: i32 = (hh - dot_sz) >> 1
-        local active: bool = enabled and (st.prefs_focused ~= 0 or st.prefs_cluster_hover ~= 0)
-        local pressed: bool = enabled and (st.prefs_chrome_press == btn_id and st.prefs_chrome_inside ~= 0)
+        local active: bool = (st.prefs_focused ~= 0 or st.prefs_cluster_hover ~= 0)
+        local pressed: bool = (st.prefs_chrome_press == btn_id and st.prefs_chrome_inside ~= 0)
 
-        local fill_col: u32 = 0xFF5A5D62
-        local rim_col: u32 = 0xFF45484C
+        local fill_col: u32 = pal.seg_bg
+        local rim_col: u32 = pal.card_border
         local glyph_col: u32 = 0
 
-        if not active then
-            if light then
-                fill_col = 0xFFDCDDE0
-                rim_col = 0xFFBEBFC2
-            end
-        elseif btn_id == CHROME_CLOSE then
-            glyph_col = 0xDA4D0000
-            if pressed then
-                fill_col = 0xFFBF4741; rim_col = 0xFF9E3631
+        if active then
+            if btn_id == CHROME_CLOSE then
+                glyph_col = 0xDA4D0000
+                if pressed then
+                    fill_col = 0xFFBF4741; rim_col = 0xFF9E3631
+                else
+                    fill_col = 0xFFFF5F57
+                    if light then rim_col = 0xFFE0443E else rim_col = 0xFFD1433C end
+                end
+            elseif btn_id == CHROME_MINIMIZE then
+                glyph_col = 0xDA5C3D00
+                if pressed then
+                    fill_col = 0xFFBF8D22; rim_col = 0xFF9E7219
+                else
+                    fill_col = 0xFFFEBC2E
+                    if light then rim_col = 0xFFDEA123 else rim_col = 0xFFC9901E end
+                end
             else
-                fill_col = 0xFFFF5F57
-                if light then rim_col = 0xFFE0443E else rim_col = 0xFFD1433C end
-            end
-        elseif btn_id == CHROME_MINIMIZE then
-            glyph_col = 0xDA5C3D00
-            if pressed then
-                fill_col = 0xFFBF8D22; rim_col = 0xFF9E7219
-            else
-                fill_col = 0xFFFEBC2E
-                if light then rim_col = 0xFFDEA123 else rim_col = 0xFFC9901E end
+                glyph_col = 0xDA004D0D
+                if pressed then
+                    fill_col = 0xFF1E9630; rim_col = 0xFF157A23
+                else
+                    fill_col = 0xFF28C840
+                    if light then rim_col = 0xFF1AAB29 else rim_col = 0xFF189A26 end
+                end
             end
         end
 
@@ -8259,24 +8846,31 @@ region text
         }
         surf.draw_bordered_box(surf_dst, &dot)
 
-        if (not enabled) or st.prefs_cluster_hover == 0 or glyph_col == 0 then
+        if st.prefs_cluster_hover == 0 or glyph_col == 0 then
             return
         end
-        local gkind: u32 = surf.TRAFFIC_GLYPH_MINIMIZE
-        if btn_id == CHROME_CLOSE then gkind = surf.TRAFFIC_GLYPH_CLOSE end
+        local gkind: u32 = surf.TRAFFIC_GLYPH_MAXIMIZE
+        if btn_id == CHROME_CLOSE then
+            gkind = surf.TRAFFIC_GLYPH_CLOSE
+        elseif btn_id == CHROME_MINIMIZE then
+            gkind = surf.TRAFFIC_GLYPH_MINIMIZE
+        elseif st.prefs_maximized ~= 0 then
+            gkind = surf.TRAFFIC_GLYPH_RESTORE
+        end
         surf.draw_traffic_light_glyph(surf_dst, x, y, dot_sz, gkind, glyph_col)
     end
 
     export function paint_prefs_window(st: *State, surf_dst: *blit.BlitSurface, res: *const RenderResources)
-        local scm: SchemeColors
-        resolve_scheme(st, &scm)
+        local eff_si: u32 = effective_scheme(st)
+        local def: *const tcfg.ColorSchemeDef = &st.cfg.schemes[eff_si]
+        local pal: ui.ThemeSurfacePalette
+        ui.derive_theme_palette(def.bg, def.fg, st.accent, &pal)
 
         local saved_scale: u32 = st.scale_q16
         local sc: u32 = st.prefs_scale_q16
         if sc < 32768 then sc = math.SCALE_ONE as u32 end
         st.scale_q16 = sc
 
-        local light: bool = (scm.is_light ~= 0)
         local nw: i32 = surf_dst.width as i32
         local nh: i32 = surf_dst.height as i32
         local pw_pt: i32 = st.prefs_log_w
@@ -8287,55 +8881,58 @@ region text
         local side_w: i32 = math.scale_q16_min1(PREFS_SIDE_W_PT, sc)
         local border_h: i32 = math.scale_q16_min1(1, sc)
 
-        // 1. Solid opaque window backdrop + subtle sidebar tint
-        local win_bg: u32 = scm.pop_bg | 0xFF000000
-        blit.fill_rect(surf_dst, 0, 0, nw, nh, win_bg)
-        local side_bg: u32 = 0xFF26282D
-        if light then side_bg = 0xFFECEEF2 end
-        blit.fill_rect(surf_dst, 0, hdr_h, side_w, nh - hdr_h, side_bg)
+        // 1. Theme-derived window backdrop gradient + sidebar surface
+        local bg_box: surf.RoundedBoxSpec = {
+            x = 0, y = 0, width = nw, height = nh,
+            fill_top = pal.win_bg_top, fill_bottom = pal.win_bg_bot, ..0,
+        }
+        surf.draw_rounded_box(surf_dst, &bg_box)
+        blit.fill_rect(surf_dst, 0, hdr_h, side_w, nh - hdr_h, pal.side_bg)
 
-        // 2. 40pt Pure-CSD HeaderBar (traffic lights + truly full-bar centered title + Reset Defaults)
+        // 2. 44pt Pure-CSD HeaderBar (traffic lights + centered title + Reset Defaults)
         local hbox: surf.RoundedBoxSpec = {
             width = nw, height = hdr_h,
-            fill_top = scm.hb_top, fill_bottom = scm.hb_bot,
-            highlight_color = scm.hb_hi, ..0,
+            fill_top = pal.win_bg_top, fill_bottom = pal.win_bg_bot,
+            highlight_color = pal.card_hi, ..0,
         }
         surf.draw_bordered_box(surf_dst, &hbox)
         if hdr_h > border_h then
-            fill_linear_rect(surf_dst, 0, hdr_h - border_h, nw, border_h, scm.hb_border)
+            fill_linear_rect(surf_dst, 0, hdr_h - border_h, nw, border_h, pal.side_sep)
         end
 
         local hg: HeaderGeom
         prefs_header_geom(st, &hg)
-        draw_prefs_traffic_light(st, surf_dst, hg.close_x, CHROME_CLOSE, light, true)
-        draw_prefs_traffic_light(st, surf_dst, hg.min_x, CHROME_MINIMIZE, light, true)
-        draw_prefs_traffic_light(st, surf_dst, hg.max_x, CHROME_MAXIMIZE, light, false)
+        draw_prefs_traffic_light(st, surf_dst, hg.close_x, CHROME_CLOSE, &pal)
+        draw_prefs_traffic_light(st, surf_dst, hg.min_x, CHROME_MINIMIZE, &pal)
+        draw_prefs_traffic_light(st, surf_dst, hg.max_x, CHROME_MAXIMIZE, &pal)
 
         // Reset Defaults subtle pill
         local rst_fr: FrameRect = {
-            x = math.scale_q16(hg.menu_x, sc), y = math.scale_q16(8, sc),
-            w = math.scale_q16_min1(96, sc), h = math.scale_q16_min1(24, sc),
+            x = math.scale_q16(hg.menu_x, sc), y = math.scale_q16(9, sc),
+            w = math.scale_q16_min1(100, sc), h = math.scale_q16_min1(26, sc),
         }
-        local rfl: u32 = 255 << 8
+        local rfl: u32 = 0
         if st.prefs_hover == 2 then rfl |= 2 end
-        draw_prefs_seg_btn(st, surf_dst, &rst_fr, &scm, rfl)
+        draw_prefs_seg_btn(st, surf_dst, &rst_fr, &pal, rfl)
         local lr: LabelSpec = {
             face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 10),
             x = rst_fr.x, y = rst_fr.y, w = rst_fr.w, h = rst_fr.h,
-            fg = scm.pop_dim, align = 1,
+            fg = pal.fg_secondary, align = 1,
         }
-        if st.prefs_hover == 2 then lr.fg = scm.pop_fg end
+        if st.prefs_hover == 2 then lr.fg = pal.fg_primary end
         draw_label(surf_dst, res, &lr, "Reset Defaults", 14)
 
-        // True full-bar centered "Terminal Preferences" title clamped to [title_x0, title_x1]
+        // True full-bar centered "Terminal Preferences" title (respects st.prefs_focused!)
         if (res.fonts as u64) ~= 0 then
             local min_x: i32 = math.scale_q16(hg.title_x0, sc)
             local right_limit: i32 = math.scale_q16(hg.title_x1, sc)
             if right_limit > min_x then
+                local title_fg: u32 = pal.fg_dim
+                if st.prefs_focused ~= 0 then title_fg = pal.fg_primary end
                 local ppem_t: u32 = chrome_ppem(st, 13)
                 local dp_m: font.DrawParams = {
                     face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem_t,
-                    fg_argb = scm.hb_fg, ..0,
+                    fg_argb = title_fg, ..0,
                 }
                 local tw_q6: i32 = font.measure_text(res.fonts, &dp_m, "Terminal Preferences", 20)
                 local tw: i32 = (tw_q6 + 63) >> 6
@@ -8348,54 +8945,217 @@ region text
                 local lt: LabelSpec = {
                     face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem_t,
                     x = ideal_x, y = 0, w = right_limit - ideal_x, h = hdr_h,
-                    fg = scm.hb_fg, align = 0,
+                    fg = title_fg, align = 0,
                 }
                 draw_label(surf_dst, res, &lt, "Terminal Preferences", 20)
                 blit.set_clip(surf_dst, 0, 0, nw, nh)
             end
         end
 
-        // 3. Sidebar divider + 3 clean nav tabs (Profiles | Prompt | Behavior)
-        local acc500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local on_acc: u32 = color.contrast_ink(acc500)
-        fill_linear_rect(surf_dst, side_w, hdr_h, border_h, nh - hdr_h, scm.tab_sep)
-        local ti: i32 = 0
-        while ti < 3 do
-            local ny: i32 = hdr_h + math.scale_q16(10 + ti * 36, sc)
+        // 3. Windows Terminal-Style 196pt Left Sidebar
+        fill_linear_rect(surf_dst, side_w, hdr_h, border_h, nh - hdr_h, pal.side_sep)
+        local ppem12: u32 = chrome_ppem(st, 12)
+        local ppem10: u32 = chrome_ppem(st, 10)
+        local ico_sz: i32 = math.scale_q16_min1(14, sc)
+
+        // 3a. Global sections: Behavior (hit 12) & Prompt (hit 11)
+        local gi: i32 = 0
+        while gi < 2 do
+            local ny: i32 = hdr_h + math.scale_q16(12 + gi * 36, sc)
             local nh_btn: i32 = math.scale_q16_min1(32, sc)
-            local nx: i32 = math.scale_q16(8, sc)
-            local nw_btn: i32 = side_w - math.scale_q16(16, sc)
-            local is_cur: bool = (st.prefs_tab == (ti as u8))
-            if is_cur or st.prefs_hover == 10 + ti then
-                local nbg: u32 = scm.tab_hov_bg
-                if is_cur then nbg = acc500 end
+            local nx: i32 = math.scale_q16(10, sc)
+            local nw_btn: i32 = side_w - math.scale_q16(20, sc)
+            local hit_id: i32 = 12
+            local tab_id: u8 = PREFS_TAB_BEHAVIOR
+            if gi == 1 then hit_id = 11; tab_id = PREFS_TAB_PROMPT end
+            local is_cur: bool = (st.prefs_tab == tab_id)
+            if is_cur or st.prefs_hover == hit_id then
+                local nbg: u32 = pal.hover_bg
+                if is_cur then nbg = pal.accent end
                 local nbox: surf.RoundedBoxSpec = {
-                    x = nx, y = ny, width = nw_btn, height = nh_btn, radius_px = math.scale_q16_min1(6, sc),
+                    x = nx, y = ny, width = nw_btn, height = nh_btn,
+                    radius_px = math.scale_q16_min1(6, sc),
                     fill_top = nbg, fill_bottom = nbg, ..0,
                 }
                 surf.draw_rounded_box(surf_dst, &nbox)
             end
-            local ln: LabelSpec = {
-                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = chrome_ppem(st, 12),
-                x = nx + math.scale_q16(12, sc), y = ny, w = nw_btn - math.scale_q16(16, sc), h = nh_btn,
-                fg = scm.pop_fg, align = 0,
+            local item_fg: u32 = pal.fg_primary
+            if is_cur then item_fg = pal.accent_ink end
+            local ib: IconBox = {
+                x = nx + math.scale_q16(10, sc), y = ny + ((nh_btn - ico_sz) >> 1),
+                size = ico_sz, tint = item_fg,
             }
-            if is_cur then ln.fg = on_acc; ln.face = font.FACE_SANS_SEMIBOLD as u32 end
-            if ti == 0 then draw_label(surf_dst, res, &ln, "Profiles", 8)
-            elseif ti == 1 then draw_label(surf_dst, res, &ln, "Prompt", 6)
-            else draw_label(surf_dst, res, &ln, "Behavior", 8) end
-            ti += 1
+            if gi == 0 then
+                if not draw_icon(surf_dst, res, "preferences-system-symbolic", 27, &ib) then
+                    if not draw_icon(surf_dst, res, "open-menu-symbolic", 18, &ib) then
+                        local lf_i: LabelSpec = { face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem10, x = ib.x, y = ny, w = ico_sz, h = nh_btn, fg = item_fg, align = 1 }
+                        draw_label(surf_dst, res, &lf_i, "*", 1)
+                    end
+                end
+            else
+                if not draw_icon(surf_dst, res, "utilities-terminal-symbolic", 27, &ib) then
+                    local lf_p: LabelSpec = { face = font.FACE_MONO_REGULAR as u32, ppem_q6 = ppem10, x = ib.x, y = ny, w = ico_sz, h = nh_btn, fg = item_fg, align = 1 }
+                    draw_label(surf_dst, res, &lf_p, ">_", 2)
+                end
+            end
+            local ln: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem12,
+                x = nx + math.scale_q16(32, sc), y = ny, w = nw_btn - math.scale_q16(40, sc), h = nh_btn,
+                fg = item_fg, align = 0,
+            }
+            if is_cur then ln.face = font.FACE_SANS_SEMIBOLD as u32 end
+            if gi == 0 then draw_label(surf_dst, res, &ln, "Behavior", 8)
+            else draw_label(surf_dst, res, &ln, "Prompt", 6) end
+            gi += 1
         end
 
-        // 4. Active Tab Content (content.x/y in native px, content.w/h in logical pt)
-        local cfr: FrameRect = { x = side_w, y = hdr_h, w = pw_pt - PREFS_SIDE_W_PT, h = ph_pt - PREFS_HDR_H_PT }
-        if st.prefs_tab == PREFS_TAB_PROFILES then
-            paint_prefs_profiles_tab(st, surf_dst, res, &scm, &cfr, 255)
-        elseif st.prefs_tab == PREFS_TAB_PROMPT then
-            paint_prefs_prompt_tab(st, surf_dst, res, &scm, &cfr, 255)
-        else
-            paint_prefs_behavior_tab(st, surf_dst, res, &scm, &cfr, 255)
+        // 3b. 1px inset divider
+        fill_linear_rect(surf_dst, math.scale_q16(14, sc), hdr_h + math.scale_q16(90, sc), side_w - math.scale_q16(28, sc), border_h, pal.divider)
+
+        // 3c. PROFILES header + [+] duplicate-profile button
+        local l_phdr: LabelSpec = {
+            face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem10,
+            x = math.scale_q16(16, sc), y = hdr_h + math.scale_q16(100, sc),
+            w = math.scale_q16(130, sc), h = math.scale_q16_min1(24, sc),
+            fg = pal.fg_dim, align = 0,
+        }
+        draw_label(surf_dst, res, &l_phdr, "PROFILES", 8)
+
+        local can_add: bool = (st.cfg.profile_count < tcfg.MAX_PROFILES)
+        local add_fr: FrameRect = {
+            x = math.scale_q16(162, sc), y = hdr_h + math.scale_q16(101, sc),
+            w = math.scale_q16_min1(22, sc), h = math.scale_q16_min1(22, sc),
+        }
+        local add_fl: u32 = 0
+        if not can_add then add_fl |= 4 elseif st.prefs_hover == 120 then add_fl |= 2 end
+        draw_prefs_seg_btn(st, surf_dst, &add_fr, &pal, add_fl)
+        local la: LabelSpec = {
+            face = font.FACE_SANS_BOLD as u32, ppem_q6 = ppem12,
+            x = add_fr.x, y = add_fr.y, w = add_fr.w, h = add_fr.h,
+            fg = pal.fg_primary, align = 1,
+        }
+        if not can_add then la.fg = pal.fg_dim end
+        draw_label(surf_dst, res, &la, "+", 1)
+
+        // 3d. Scrollable Profiles list (ALL up to 12 profiles, 30pt rows, 12x12pt scheme swatch + name + hover x)
+        local list_y0_px: i32 = hdr_h + math.scale_q16(130, sc)
+        blit.set_clip(surf_dst, 0, list_y0_px, side_w, nh)
+
+        local sw_sz: i32 = math.scale_q16_min1(12, sc)
+        local dot_c: i32 = math.scale_q16_min1(4, sc)
+        local pcount: i32 = st.cfg.profile_count as i32
+        local pi: i32 = 0
+        while pi < pcount do
+            local ry_pt: i32 = pi * 32 - st.prefs_side_scroll_y
+            local ry: i32 = list_y0_px + math.scale_q16(ry_pt, sc)
+            local rh_p: i32 = math.scale_q16_min1(30, sc)
+            local rx_p: i32 = math.scale_q16(10, sc)
+            local rw_p: i32 = side_w - math.scale_q16(20, sc)
+            local is_cur: bool = (st.prefs_tab == PREFS_TAB_PROFILES and (pi as u32) == st.cfg.active_profile)
+            local row_hov: bool = (st.prefs_hover == 100 + pi or st.prefs_hover == 180 + pi)
+            if is_cur or row_hov then
+                local nbg: u32 = pal.hover_bg
+                if is_cur then nbg = pal.accent end
+                local nbox: surf.RoundedBoxSpec = {
+                    x = rx_p, y = ry, width = rw_p, height = rh_p,
+                    radius_px = math.scale_q16_min1(6, sc),
+                    fill_top = nbg, fill_bottom = nbg, ..0,
+                }
+                surf.draw_rounded_box(surf_dst, &nbox)
+            end
+
+            // 12x12pt mini scheme swatch badge (scheme.bg + scheme.cursor dot)
+            local pdef: *const tcfg.ProfileDef = &st.cfg.profiles[pi as u32]
+            local psi: u32 = tcfg.find_scheme(&st.cfg, &pdef.scheme[0], pdef.scheme_len as u32)
+            local psdef: *const tcfg.ColorSchemeDef = &st.cfg.schemes[psi]
+            local sx: i32 = rx_p + math.scale_q16(8, sc)
+            local sy: i32 = ry + ((rh_p - sw_sz) >> 1)
+            local sw_bdr: u32 = pal.card_border
+            if is_cur then sw_bdr = color.scale_alpha(pal.accent_ink, 140) end
+            local swb: surf.RoundedBoxSpec = {
+                x = sx, y = sy, width = sw_sz, height = sw_sz,
+                radius_px = math.scale_q16_min1(3, sc),
+                fill_top = psdef.bg, fill_bottom = psdef.bg,
+                border_color = sw_bdr, ..0,
+            }
+            surf.draw_bordered_box(surf_dst, &swb)
+            local cdb: surf.RoundedBoxSpec = {
+                x = sx + ((sw_sz - dot_c) >> 1), y = sy + ((sw_sz - dot_c) >> 1),
+                width = dot_c, height = dot_c, radius_px = dot_c >> 1,
+                fill_top = psdef.cursor, fill_bottom = psdef.cursor, ..0,
+            }
+            surf.draw_rounded_box(surf_dst, &cdb)
+
+            // Full untruncated profile name
+            local show_del: bool = (row_hov and st.cfg.profile_count > 1)
+            local name_right_pad: i32 = math.scale_q16(8, sc)
+            if show_del then name_right_pad = math.scale_q16(26, sc) end
+            local pfg: u32 = pal.fg_primary
+            if is_cur then pfg = pal.accent_ink end
+            local lpn: LabelSpec = {
+                face = font.FACE_SANS_MEDIUM as u32, ppem_q6 = ppem12,
+                x = sx + sw_sz + math.scale_q16(8, sc), y = ry,
+                w = (rx_p + rw_p - name_right_pad) - (sx + sw_sz + math.scale_q16(8, sc)), h = rh_p,
+                fg = pfg, align = 0,
+            }
+            if is_cur then lpn.face = font.FACE_SANS_SEMIBOLD as u32 end
+            draw_label(surf_dst, res, &lpn, &pdef.name[0], pdef.name_len as u64)
+
+            // Subtle 'x' delete target on hover when profile_count > 1
+            if show_del then
+                local del_x: i32 = math.scale_q16(162, sc)
+                local del_y: i32 = ry + math.scale_q16(5, sc)
+                local del_sz: i32 = math.scale_q16_min1(20, sc)
+                local del_fg: u32 = pal.fg_secondary
+                if is_cur then del_fg = pal.accent_ink end
+                if st.prefs_hover == 180 + pi then
+                    local dh_bg: u32 = pal.seg_bg
+                    if is_cur then dh_bg = color.scale_alpha(pal.accent_ink, 48) end
+                    local dhb: surf.RoundedBoxSpec = {
+                        x = del_x, y = del_y, width = del_sz, height = del_sz,
+                        radius_px = math.scale_q16_min1(4, sc),
+                        fill_top = dh_bg, fill_bottom = dh_bg, ..0,
+                    }
+                    surf.draw_rounded_box(surf_dst, &dhb)
+                    if not is_cur then del_fg = pal.fg_primary end
+                end
+                local lx_b: [2]u8
+                lx_b[0] = 0xC3; lx_b[1] = 0x97 // U+00D7 multiplication sign
+                local ldel: LabelSpec = {
+                    face = font.FACE_SANS_SEMIBOLD as u32, ppem_q6 = ppem12,
+                    x = del_x, y = del_y, w = del_sz, h = del_sz,
+                    fg = del_fg, align = 1,
+                }
+                draw_label(surf_dst, res, &ldel, &lx_b[0], 2)
+            end
+            pi += 1
         end
+
+        local side_view_pt: i32 = (ph_pt - PREFS_HDR_H_PT) - 130 - 8
+        local side_vr: FrameRect = { x = 0, y = list_y0_px, w = side_w, h = nh - list_y0_px }
+        local side_sb: FrameRect = { x = st.prefs_side_scroll_y, y = 0, w = pcount * 32, h = side_view_pt }
+        draw_prefs_scrollbar(surf_dst, &side_vr, &side_sb, sc, &pal)
+        blit.set_clip(surf_dst, 0, 0, nw, nh)
+
+        // 4. Scrollable Right Pane (shared PrefsLayout math!)
+        local cw_pt: i32 = pw_pt - PREFS_SIDE_W_PT
+        local ch_pt: i32 = ph_pt - PREFS_HDR_H_PT
+        local lay: PrefsLayout
+        compute_prefs_layout(st, cw_pt, &lay)
+
+        blit.set_clip(surf_dst, side_w + border_h, hdr_h, nw, nh)
+        local cfr: FrameRect = { x = side_w, y = hdr_h, w = cw_pt, h = ch_pt }
+        if st.prefs_tab == PREFS_TAB_PROFILES then
+            paint_prefs_profiles_tab(st, surf_dst, res, &pal, &lay, &cfr)
+        elseif st.prefs_tab == PREFS_TAB_PROMPT then
+            paint_prefs_prompt_tab(st, surf_dst, res, &pal, &lay, &cfr)
+        else
+            paint_prefs_behavior_tab(st, surf_dst, res, &pal, &lay, &cfr)
+        end
+        local pane_vr: FrameRect = { x = side_w, y = hdr_h, w = nw - side_w, h = nh - hdr_h }
+        local pane_sb: FrameRect = { x = st.prefs_scroll_y, y = 0, w = lay.total_h, h = ch_pt }
+        draw_prefs_scrollbar(surf_dst, &pane_vr, &pane_sb, sc, &pal)
+        blit.set_clip(surf_dst, 0, 0, nw, nh)
 
         st.scale_q16 = saved_scale
         st.prefs_dirty = 0
