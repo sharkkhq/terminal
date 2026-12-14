@@ -1,14 +1,17 @@
-// user/apps/terminal/terminal.asm — Standalone Native Hydro Terminal.app Executable (EXE1, Dual-Arch, 100% PIC, Strict W^X)
+// user/apps/terminal/terminal.asm — Standalone Native Hydro Multi-Inner-Window Terminal.app (EXE1, Dual-Arch, 100% PIC, Strict W^X)
 // Handles (Spec 14 §5):
 //   Slot 0..2: Self Proc / VmSpace / Job
-//   Slot 3:    HANDLE_WINDOW (ChannelEnd to porygon.exe)
-//   Slot 4:    HANDLE_FONTS  (RO VmObj of fonts.glyf — supports raw or 8-byte length prefix)
-//   Slot 5:    HANDLE_ICONS  (RO VmObj of icons.vpk / core_icons.vpk — supports raw or 8-byte length prefix)
-//   Slot 7:    HANDLE_SHELL_IO (optional ByteStream to shell.exe console)
+//   Slot 3:    HANDLE_WINDOW       (ChannelEnd to porygon.exe)
+//   Slot 4:    HANDLE_FONTS        (RO VmObj of fonts.glyf)
+//   Slot 5:    HANDLE_ICONS        (RO VmObj of icons.vpk / core_icons.vpk)
+//   Slot 7:    HANDLE_SHELL_IO     (optional legacy ByteStream fallback)
+//   Slot 9:    HANDLE_SHELL_BROKER (optional scoped ChannelEnd to emerald.exe for per-tab/per-pane real shell.exe sessions)
+//   Slot 10:   HANDLE_LAUNCH_ARGS  (optional RO "LARG" VmObj for initial `cd <dir>`)
 
 import "l0/types.asm" as typ
 import "l0/mm_types.asm" as mm
 import "l0/ipc_types.asm" as ipc
+import "l0/sys_types.asm" as sys
 import "l0/dev_types.asm" as devt
 import "l0/syscalls.asm" as sc
 import "l0/errors.asm" as err
@@ -20,6 +23,7 @@ import "std/enc/codec.asm" as codec
 import "std/gfx/png.asm" as png
 import "std/tui/vt.asm" as vt
 import "user/lib/system_calls.asm" as usys
+import "user/lib/console_messages.asm" as pcon
 import "user/lib/gfx/math.asm" as math
 import "user/lib/gfx/color.asm" as color
 import "user/lib/gfx/motion.asm" as motion
@@ -39,52 +43,55 @@ export _start
 // ============================================================================
 
 HANDLE_SHELL_IO     = (1 << 16) | 7
+HANDLE_SHELL_BROKER = (1 << 16) | 9
+
 KEY_WINDOW          = 1
-KEY_SHELL           = 2
 KEY_ZOOM_TIMER      = 3
 KEY_ALT_BADGE_TIMER = 4
 KEY_ANIM_TIMER      = 5
+KEY_PANE_IO_BASE    = 16                    // 16..31: per-pane ByteStream SIG_READABLE | SIG_PEER_CLOSED
+
 ANIM_FRAME_NS       = 16000000
 NS_PER_MS           = 1000000
 FONT_CACHE_BYTES    = 262144                // >= font.MIN_CACHE_BYTES (192,512 B)
-VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch (>= vec.MIN_SCRATCH_BYTES)
+VEC_SCRATCH_BYTES   = 524288                // 512 KiB VEX icon rasterizer scratch
+PANE_ALT_OFF        = 0x28000               // 160 * 64 * 16 B
+PANE_SB_OFF         = 0x50000               // cells + alt_cells
 
 struct RuntimeState, layout=c
-    pool:             rt.SurfacePool        // +0x000 (376 B: backing VmObj, old pool, native_w/h, cursor, frame pacing, prev_dirty_rects, pending_serial)
-    port_h:           u64                   // +0x170
-    fonts_va:         u64                   // +0x178 prefix-stripped Slot 4 data_ptr from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    fonts_map_len:    u64                   // +0x180 prefix-stripped Slot 4 data_len from rt.map_ro_asset_vmo (fallback only, never unmapped)
-    icons_va:         u64                   // +0x188
-    icons_map_len:    u64                   // +0x190
-    zoom_timer:       rt.AnimTimer          // +0x198 (24 B)
-    alt_timer:        rt.AnimTimer          // +0x1B0 (24 B)
-    anim_timer:       rt.AnimTimer          // +0x1C8 (24 B)
-    config_serial:    u32                   // +0x1E0
-    has_fonts:        u32                   // +0x1E4
-    has_shell:        u32                   // +0x1E8
-    should_exit:      u32                   // +0x1EC
-    custom_font_vmo:  u64                   // +0x1F0
-    custom_font_va:   u64                   // +0x1F8
-    custom_font_mlen: u64                   // +0x200
+    pool:             rt.SurfacePool        // +0x000 (376 B)
+    port_h:           u64                   // +0x170 master event Port (capacity 64)
+    broker_port_h:    u64                   // +0x178 private 1-slot Port for synchronous spawn_shell RPCs
+    fonts_va:         u64                   // +0x180
+    fonts_map_len:    u64                   // +0x188
+    icons_va:         u64                   // +0x190
+    icons_map_len:    u64                   // +0x198
+    zoom_timer:       rt.AnimTimer          // +0x1A0 (24 B)
+    alt_timer:        rt.AnimTimer          // +0x1B8 (24 B)
+    anim_timer:       rt.AnimTimer          // +0x1D0 (24 B)
+    config_serial:    u32                   // +0x1E8
+    has_fonts:        u32                   // +0x1EC
+    has_broker:       u32                   // +0x1F0
+    has_legacy_shell: u32                   // +0x1F4
+    should_exit:      u32                   // +0x1F8
+    _pad_exit:        u32                   // +0x1FC
+    custom_font_vmo:  u64                   // +0x200
+    custom_font_va:   u64                   // +0x208
+    custom_font_mlen: u64                   // +0x210
 end
-assert RuntimeState.SIZE == 0x210
+assert RuntimeState.SIZE == 0x220
 assert RuntimeState.ALIGN == 8
 
 // ============================================================================
-// Read-Only Data & BSS
+// Read-Only Data & BSS (On-Demand Per-Pane VMOs -> Compact Static BSS!)
 // ============================================================================
 
-STR_PROMPT_LEN     = 31
-
 region rodata, alloc, align=8
-    str_init_title: byte "Terminal", 0
-    str_app_id:     byte "ruby.terminal", 0
-    str_bs_echo:    byte 8, ' ', 8, 0
-    str_bp_start:   byte 0x1B, "[200~", 0
-    str_bp_end:     byte 0x1B, "[201~", 0
-    str_prompt:     byte "\n", 0x1B, "[1;32mruby", 0x1B, "[0m:", 0x1B, "[1;34m~", 0x1B, "[0m$ "
-    assert $ - str_prompt == STR_PROMPT_LEN
-    byte 0
+    str_init_title:  byte "Terminal", 0
+    str_app_id:      byte "ruby.terminal", 0
+    str_bp_start:    byte 0x1B, "[200~", 0
+    str_bp_end:      byte 0x1B, "[201~", 0
+    str_spawn_shell: byte "spawn_shell", 0
 
     emit unicode.rodata
     emit deflate.rodata
@@ -100,9 +107,11 @@ region bss, write, nobits, align=16
     rstate:          reserve u8[RuntimeState.SIZE]
     render_res:      reserve u8[core.RenderResources.SIZE]
     term_state:      reserve u8[core.State.SIZE]
-    term_cells:      reserve u8[core.MAX_TABS * core.MAX_CELLS * core.Cell.SIZE]
-    term_scrollback: reserve u8[core.MAX_TABS * core.SCROLLBACK_CELLS * core.Cell.SIZE]
-    term_alt_cells:  reserve u8[core.MAX_TABS * core.MAX_CELLS * core.Cell.SIZE]
+    pane_vmo:        reserve u64[core.MAX_PANES]
+    pane_va:         reserve u64[core.MAX_PANES]
+    pane_io:         reserve u64[core.MAX_PANES]
+    pane_ctl:        reserve u64[core.MAX_PANES]
+    pane_last_dims:  reserve u32[core.MAX_PANES]
     font_svc:        reserve u8[font.Service.SIZE]
     font_cache:      reserve u8[FONT_CACHE_BYTES]
     vec_scratch:     reserve u8[VEC_SCRATCH_BYTES]
@@ -114,6 +123,10 @@ region bss, write, nobits, align=16
     key_tx_buf:      reserve u8[64]
     clip_buf:        reserve u8[1024]
     damage_rects:    reserve u8[proto.MAX_DAMAGE_RECTS * proto.DamageRect.SIZE]
+    pair_ends:       reserve u64[2]
+    broker_grants:   reserve u8[2 * sys.HandleGrant.SIZE]
+    chan_desc:       reserve u8[ipc.ChanMsgDesc.SIZE]
+    ctl_frame:       reserve u8[pcon.ConCtrlFrame.SIZE]
 end
 
 // ============================================================================
@@ -128,6 +141,46 @@ contract init_assets
     stack_net 0
 end
 
+contract send_pane_ctrl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract teardown_pane
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract spawn_pane_shell
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract sync_pane_resizes
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract sync_pane_lifecycle
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 768
+    stack_net 0
+end
+
 contract flush_frame
     inputs    none
     outputs   none
@@ -136,19 +189,19 @@ contract flush_frame
     stack_net 0
 end
 
-contract write_raw_shell
-    inputs    abi.arg0, abi.arg1
+contract write_pane_raw
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 128
+    stack_max 192
     stack_net 0
 end
 
-contract write_shell_bytes
+contract write_active_shell
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 4608
+    stack_max 384
     stack_net 0
 end
 
@@ -188,7 +241,7 @@ contract commit_staged_paste
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 4864
+    stack_max 640
     stack_net 0
 end
 
@@ -196,12 +249,12 @@ contract dispatch_outcome
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 5120
+    stack_max 1536
     stack_net 0
 end
 
-contract drain_shell_stream
-    inputs    none
+contract drain_pane_stream
+    inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_max 4608
@@ -220,7 +273,7 @@ contract handle_drop_payload
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_max 5120
+    stack_max 1024
     stack_net 0
 end
 
@@ -238,7 +291,7 @@ end
 
 region text, exec, align=16
 
-    // init_assets() — maps optional Slot 4 (fonts.glyf) and Slot 5 (icons.vpk) into render_res via rt.map_ro_asset_vmo
+    // init_assets() — maps optional Slot 4 (fonts.glyf) and Slot 5 (icons.vpk)
     align 4
     init_assets:
         do
@@ -256,7 +309,6 @@ region text, exec, align=16
                 movi @t1, VEC_SCRATCH_BYTES
                 mem64[t0 + core.RenderResources.scratch_len] = t1
 
-                // 1. Slot 4: HANDLE_FONTS (GLYF1)
                 movi @a0, proto.HANDLE_FONTS
                 movi @a1, rt.MAGIC_GLYF
                 a2 = 32
@@ -282,7 +334,6 @@ region text, exec, align=16
                     end
                 end
 
-                // 2. Slot 5: HANDLE_ICONS (VPK2)
                 movi @a0, proto.HANDLE_ICONS
                 movi @a1, rt.MAGIC_VPK2
                 a2 = 32
@@ -300,8 +351,517 @@ region text, exec, align=16
             ret
         end
 
-    // flush_frame() — repaints dirty terminal rows/chrome into the inactive back slot (zero front-buffer writes)
-    // and submits inline DamageRects via window.present_damage under 1-frame-in-flight pacing.
+    // send_pane_ctrl(pid, kind, a16, b16) — sends 16-byte ConCtrlFrame on pane_ctl[pid]
+    align 4
+    send_pane_ctrl:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let t0 @ abi.t0, t1 @ abi.t1
+
+            if a0 >=u core.MAX_PANES then
+                ret
+            end
+            frame save abi.lr, align 16
+                addr @t0, pane_ctl
+                t1 = mem64[t0 + a0 * 8]
+                if t1 ~= 0 then
+                    addr @t0, ctl_frame
+                    mem32[t0 + pcon.ConCtrlFrame.kind] = a1:32
+                    mem16[t0 + pcon.ConCtrlFrame.a16]  = a2
+                    mem16[t0 + pcon.ConCtrlFrame.b16]  = a3
+                    a0 = 0
+                    mem32[t0 + pcon.ConCtrlFrame.c32]  = a0:32
+                    mem32[t0 + pcon.ConCtrlFrame.d32]  = a0:32
+
+                    addr @a2, chan_desc
+                    mem64[a2 + ipc.ChanMsgDesc.bytes_ptr]   = t0
+                    t0 = pcon.ConCtrlFrame.SIZE
+                    mem32[a2 + ipc.ChanMsgDesc.bytes_len]   = t0:32
+                    mem64[a2 + ipc.ChanMsgDesc.handles_ptr] = a0
+                    mem32[a2 + ipc.ChanMsgDesc.handles_len] = a0:32
+                    mem32[a2 + ipc.ChanMsgDesc.flags]       = a0:32
+                    mem32[a2 + ipc.ChanMsgDesc.pad]         = a0:32
+
+                    a0 = sc.SYS_CHAN_SEND
+                    a1 := t1
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+            end
+            ret
+        end
+
+    // teardown_pane(pid) — sends HANGUP, unbinds/closes IO & CTL handles, unmaps & frees pane VmObj
+    align 4
+    teardown_pane:
+        do
+            let pid @ abi.s0, hio @ abi.s1, hctl @ abi.s2
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let t0 @ abi.t0, t1 @ abi.t1
+
+            if a0 >=u core.MAX_PANES then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+                pid := a0
+
+                addr @t0, pane_ctl
+                hctl = mem64[t0 + pid * 8]
+                if hctl ~= 0 then
+                    a0 := pid
+                    a1 = pcon.CON_OP_HANGUP
+                    a2 = 0
+                    a3 = 0
+                    invoke send_pane_ctrl
+                    addr @t0, pane_ctl
+                    t1 = 0
+                    mem64[t0 + pid * 8] = t1
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := hctl
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+
+                addr @t0, pane_io
+                hio = mem64[t0 + pid * 8]
+                if hio ~= 0 then
+                    t1 = 0
+                    mem64[t0 + pid * 8] = t1
+                    addr @t0, rstate
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    if a1 ~= 0 then
+                        a0 = sc.SYS_PORT_BIND
+                        a2 := hio
+                        a3 = 0
+                        a4 := pid
+                        a4 += KEY_PANE_IO_BASE
+                        a5 = ipc.PORT_BIND_UNBIND
+                        invoke usys.u_syscall5
+                    end
+                    movi @t0, HANDLE_SHELL_IO
+                    if hio ~= t0 then
+                        a0 = sc.SYS_HANDLE_CLOSE
+                        a1 := hio
+                        a2 = 0
+                        a3 = 0
+                        a4 = 0
+                        a5 = 0
+                        invoke usys.u_syscall5
+                    end
+                end
+
+                addr @t0, pane_vmo
+                a0 = mem64[t0 + pid * 8]
+                addr @t1, pane_va
+                a1 = mem64[t1 + pid * 8]
+                a2 = 0
+                mem64[t0 + pid * 8] = a2
+                mem64[t1 + pid * 8] = a2
+                if a0 ~= 0 then
+                    movi @a2, core.PANE_VMO_BYTES
+                    invoke rt.free_vmo
+                end
+
+                addr @t0, pane_last_dims
+                t1 = 0
+                mem32[t0 + pid * 4] = t1:32
+            end
+            ret
+        end
+
+    // spawn_pane_shell(pid) — allocates on-demand 1.6 MiB VmObj + spawns real isolated shell.exe via broker!
+    align 4
+    spawn_pane_shell:
+        do
+            let pid @ abi.s0, term_io @ abi.s1, sh_io @ abi.s2, term_ctl @ abi.s3, sh_ctl @ abi.s4
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+
+            if a0 >=u core.MAX_PANES then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev: u8[ipc.PortEvent.SIZE], rep: u8[16], rxh: u64, deadline: u64), align 16
+                pid := a0
+                term_io = 0
+                sh_io = 0
+                term_ctl = 0
+                sh_ctl = 0
+
+                // 1. Allocate & map on-demand VmObj for pane cells + alt_cells + 512-line scrollback
+                addr @t0, pane_va
+                t1 = mem64[t0 + pid * 8]
+                if t1 == 0 then
+                    a0 = sc.SYS_VMOBJ_CREATE
+                    movi @a1, proto.HANDLE_SELF_JOB
+                    movi @a2, core.PANE_VMO_BYTES
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 ~= err.OK then
+                        goto .done
+                    end
+                    term_io := r0                   // temporarily hold vmo_h
+                    movi @a0, proto.HANDLE_SELF_SPACE
+                    a1 = 0
+                    a2 := term_io
+                    a3 = 0
+                    movi @a4, core.PANE_VMO_BYTES
+                    a5 = mm.VM_PROT_READ | mm.VM_PROT_WRITE
+                    invoke usys.u_sys_vm_map
+                    if r1 ~= err.OK then
+                        a0 = sc.SYS_HANDLE_CLOSE
+                        a1 := term_io
+                        a2 = 0
+                        a3 = 0
+                        a4 = 0
+                        a5 = 0
+                        invoke usys.u_syscall5
+                        goto .done
+                    end
+                    addr @t0, pane_vmo
+                    mem64[t0 + pid * 8] = term_io
+                    addr @t0, pane_va
+                    mem64[t0 + pid * 8] = r0
+                    term_io = 0
+
+                    // Bind buffers into PaneState
+                    a2 := r0
+                    a3 := r0
+                    movi @t0, PANE_ALT_OFF
+                    a3 += t0
+                    a4 := r0
+                    movi @t0, PANE_SB_OFF
+                    a4 += t0
+                    addr @a0, term_state
+                    a1 := pid
+                    invoke core.bind_pane_buffers
+                end
+
+                // 2. Spawn real shell.exe via HANDLE_SHELL_BROKER (Slot 9) if available!
+                addr @t0, rstate
+                t1:32 = mem32[t0 + RuntimeState.has_broker]
+                if t1:32 ~= 0 then
+                    // Create full-duplex 64 KiB ByteStream pair (term_io, sh_io)
+                    a0 = sc.SYS_STREAM_CREATE
+                    movi @a1, proto.HANDLE_SELF_JOB
+                    movi @a2, 65536
+                    a3 = 0
+                    addr @a4, pair_ends
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 ~= err.OK then
+                        goto .offline
+                    end
+                    addr @t0, pair_ends
+                    term_io = mem64[t0 + 0]
+                    sh_io = mem64[t0 + 8]
+
+                    // Create ChannelEnd pair (term_ctl, sh_ctl) for CON_OP_RESIZE / CON_OP_HANGUP
+                    a0 = sc.SYS_CHAN_CREATE
+                    movi @a1, proto.HANDLE_SELF_JOB
+                    a2 = 8
+                    a3 = 0
+                    addr @a4, pair_ends
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 ~= err.OK then
+                        goto .broker_fail
+                    end
+                    addr @t0, pair_ends
+                    term_ctl = mem64[t0 + 0]
+                    sh_ctl = mem64[t0 + 8]
+
+                    // Send "spawn_shell" + GRANT_MOVE [sh_io, sh_ctl] on HANDLE_SHELL_BROKER
+                    addr @t0, broker_grants
+                    mem64[t0 + sys.HandleGrant.src_handle] = sh_io
+                    t1 = 0
+                    mem32[t0 + sys.HandleGrant.dst_slot] = t1:32
+                    movi @t1, typ.RIGHT_ALL
+                    mem32[t0 + sys.HandleGrant.rights_mask] = t1:32
+                    t1 = sys.GRANT_MOVE
+                    mem32[t0 + sys.HandleGrant.flags] = t1:32
+                    t1 = 0
+                    mem32[t0 + sys.HandleGrant.pad] = t1:32
+
+                    t0 += sys.HandleGrant.SIZE
+                    mem64[t0 + sys.HandleGrant.src_handle] = sh_ctl
+                    t1 = 0
+                    mem32[t0 + sys.HandleGrant.dst_slot] = t1:32
+                    movi @t1, typ.RIGHT_ALL
+                    mem32[t0 + sys.HandleGrant.rights_mask] = t1:32
+                    t1 = sys.GRANT_MOVE
+                    mem32[t0 + sys.HandleGrant.flags] = t1:32
+                    t1 = 0
+                    mem32[t0 + sys.HandleGrant.pad] = t1:32
+
+                    addr @t0, chan_desc
+                    addr @t1, str_spawn_shell
+                    mem64[t0 + ipc.ChanMsgDesc.bytes_ptr] = t1
+                    t1 = 11
+                    mem32[t0 + ipc.ChanMsgDesc.bytes_len] = t1:32
+                    addr @t1, broker_grants
+                    mem64[t0 + ipc.ChanMsgDesc.handles_ptr] = t1
+                    t1 = 2
+                    mem32[t0 + ipc.ChanMsgDesc.handles_len] = t1:32
+                    t1 = 0
+                    mem32[t0 + ipc.ChanMsgDesc.flags] = t1:32
+                    mem32[t0 + ipc.ChanMsgDesc.pad] = t1:32
+
+                    a0 = sc.SYS_CHAN_SEND
+                    movi @a1, HANDLE_SHELL_BROKER
+                    addr @a2, chan_desc
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 ~= err.OK then
+                        goto .broker_fail
+                    end
+                    sh_io = 0
+                    sh_ctl = 0
+
+                    // Wait up to 2s on private broker_port_h for "ok" reply
+                    invoke usys.u_clock_monotonic
+                    movi @t1, 2000000000
+                    r0 += t1
+                    mem64[stack + frame.deadline] = r0
+
+                .wait_rep:
+                    a0 = sc.SYS_PORT_WAIT
+                    addr @t0, rstate
+                    a1 = mem64[t0 + RuntimeState.broker_port_h]
+                    addr_stack @a2, frame.ev
+                    a3 = 1
+                    a4 = mem64[stack + frame.deadline]
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 ~= err.OK then
+                        goto .broker_fail
+                    end
+                    if r0 == 0 then
+                        goto .broker_fail
+                    end
+
+                    t0 = 0
+                    mem64[stack + frame.rxh] = t0
+                    movi @a0, HANDLE_SHELL_BROKER
+                    addr_stack @a1, frame.rep
+                    a2 = 16
+                    addr_stack @a3, frame.rxh
+                    invoke window.receive_event
+                    t0 = err.ERR_AGAIN
+                    if r1 == t0 then
+                        goto .wait_rep
+                    end
+                    sh_io := r0
+                    sh_ctl := r1
+                    a0 = mem64[stack + frame.rxh]
+                    if a0 ~= 0 then
+                        a1 = 0
+                        a2 = 0
+                        invoke rt.free_vmo
+                    end
+                    if sh_ctl ~= err.OK then
+                        sh_io = 0
+                        sh_ctl = 0
+                        goto .broker_fail
+                    end
+                    if sh_io <u 2 then
+                        sh_io = 0
+                        sh_ctl = 0
+                        goto .broker_fail
+                    end
+                    sh_io = 0
+                    sh_ctl = 0
+                    addr_stack @t0, frame.rep
+                    t1 = mem8[t0 + 0]
+                    if t1 ~= 'o' then
+                        goto .broker_fail
+                    end
+                    t1 = mem8[t0 + 1]
+                    if t1 ~= 'k' then
+                        goto .broker_fail
+                    end
+
+                    // Success! Record handles & bind term_io to master port_h
+                    addr @t0, pane_io
+                    mem64[t0 + pid * 8] = term_io
+                    addr @t0, pane_ctl
+                    mem64[t0 + pid * 8] = term_ctl
+
+                    addr @t0, rstate
+                    a1 = mem64[t0 + RuntimeState.port_h]
+                    a0 = sc.SYS_PORT_BIND
+                    a2 := term_io
+                    a3 = ipc.SIG_READABLE | ipc.SIG_PEER_CLOSED
+                    a4 := pid
+                    a4 += KEY_PANE_IO_BASE
+                    a5 = 0
+                    invoke usys.u_syscall5
+
+                    addr @t0, pane_last_dims
+                    t1 = 0
+                    mem32[t0 + pid * 4] = t1:32
+                    goto .done
+                end
+
+                // 3. Legacy fallback (only when launched standalone with Slot 7 ByteStream and no Slot 9 broker)
+                if pid == 0 then
+                    addr @t0, rstate
+                    t1:32 = mem32[t0 + RuntimeState.has_legacy_shell]
+                    if t1:32 ~= 0 then
+                        movi @t1, HANDLE_SHELL_IO
+                        addr @t0, pane_io
+                        mem64[t0 + 0] = t1
+                        addr @t0, rstate
+                        a1 = mem64[t0 + RuntimeState.port_h]
+                        a0 = sc.SYS_PORT_BIND
+                        a2 := t1
+                        a3 = ipc.SIG_READABLE | ipc.SIG_PEER_CLOSED
+                        a4 = KEY_PANE_IO_BASE
+                        a5 = 0
+                        invoke usys.u_syscall5
+                        goto .done
+                    end
+                end
+                goto .offline
+
+            .broker_fail:
+                if term_io ~= 0 then
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := term_io
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+                if sh_io ~= 0 then
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := sh_io
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+                if term_ctl ~= 0 then
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := term_ctl
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+                if sh_ctl ~= 0 then
+                    a0 = sc.SYS_HANDLE_CLOSE
+                    a1 := sh_ctl
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                end
+            .offline:
+                addr @a0, term_state
+                a1 := pid
+                invoke core.write_offline_banner
+            .done:
+            end
+            ret
+        end
+
+    // sync_pane_resizes() — sends CON_OP_RESIZE(cols, rows) to every live pane whose dimensions changed
+    align 4
+    sync_pane_resizes:
+        do
+            let pid @ abi.s0, dims @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+            frame save abi.lr, abi.s0, abi.s1, align 16
+                pid = 0
+                while pid <u core.MAX_PANES do
+                    addr @t0, pane_ctl
+                    t1 = mem64[t0 + pid * 8]
+                    if t1 ~= 0 then
+                        addr @a0, term_state
+                        a1 := pid
+                        invoke core.get_pane_dims
+                        dims:32 := r0:32
+                        if dims:32 ~= 0 then
+                            addr @t0, pane_last_dims
+                            t1:32 = mem32[t0 + pid * 4]
+                            if t1:32 ~= dims:32 then
+                                mem32[t0 + pid * 4] = dims:32
+                                a0 := pid
+                                a1 = pcon.CON_OP_RESIZE
+                                a2 := dims
+                                a2 >>= 16
+                                a2 &= 0xFFFF
+                                a3 := dims
+                                a3 &= 0xFFFF
+                                invoke send_pane_ctrl
+                            end
+                        end
+                    end
+                    pid += 1
+                end
+            end
+            ret
+        end
+
+    // sync_pane_lifecycle() — drains pending pane closes, spawns pending new panes, syncs resizes!
+    align 4
+    sync_pane_lifecycle:
+        do
+            let mask @ abi.s0, pid @ abi.s1
+            let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+
+            frame save abi.lr, abi.s0, abi.s1, align 16
+                addr @a0, term_state
+                invoke core.take_pending_close_mask
+                mask:32 := r0:32
+                pid = 0
+                while mask ~= 0 do
+                    t0 := mask
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        a0 := pid
+                        invoke teardown_pane
+                    end
+                    mask >>= 1
+                    pid += 1
+                end
+
+                addr @a0, term_state
+                invoke core.take_pending_spawn_mask
+                mask:32 := r0:32
+                pid = 0
+                while mask ~= 0 do
+                    t0 := mask
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        a0 := pid
+                        invoke spawn_pane_shell
+                    end
+                    mask >>= 1
+                    pid += 1
+                end
+
+                invoke sync_pane_resizes
+            end
+            ret
+        end
+
+    // flush_frame() — repaints dirty terminal rows/panes/chrome into inactive back slot & submits DamageRects
     align 4
     flush_frame:
         do
@@ -318,18 +878,23 @@ region text, exec, align=16
             frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(surf: u8[blit.BlitSurface.SIZE]), align 16
                 // Sync dynamic OSC title if changed
                 addr @t0, term_state
-                t1:32 = mem32[t0 + core.State.title_changed]
+                movi @t1, core.State.title_changed
+                t0 += t1
+                t1:32 = mem32[t0]
                 if t1:32 ~= 0 then
                     a0 = 0
-                    mem32[t0 + core.State.title_changed] = a0:32
+                    mem32[t0] = a0:32
+                    addr @t0, term_state
+                    movi @t1, core.State.title_len
+                    t0 += t1
+                    a2:32 = mem32[t0]
+                    addr @a1, term_state
+                    movi @t1, core.State.title
+                    a1 += t1
                     movi @a0, proto.HANDLE_WINDOW
-                    a1 := t0
-                    a1 += core.State.title
-                    a2:32 = mem32[t0 + core.State.title_len]
                     invoke window.set_title
                 end
 
-                // Check if anything is dirty (or a newly swapped pool requires initial full paint)
                 addr @t0, rstate
                 t1:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.fresh_pool]
                 if t1:32 ~= 0 then
@@ -346,7 +911,6 @@ region text, exec, align=16
                     end
                 end
 
-                // 1-frame-in-flight pacing: defer WITHOUT clearing dirty flags until EVENT_FRAME_SHOWN
                 invoke usys.u_clock_monotonic
                 now_ns := r0
                 addr @a0, rstate
@@ -356,7 +920,6 @@ region text, exec, align=16
                     goto .done
                 end
 
-                // Acquire inactive back slot: full repaint skips memcpy; incremental repaint syncs front -> back
                 addr @a0, term_state
                 invoke core.needs_full_repaint
                 addr @t0, rstate
@@ -386,7 +949,6 @@ region text, exec, align=16
                 addr @a2, render_res
                 addr @a3, damage_rects
                 invoke core.render_frame
-                // Sign-extend i32 return (-1 = nothing dirty, 0 = full, 1..16 = damage rects)
                 r0 = sext32(r0)
                 if r0 <s 0 then
                     goto .done
@@ -417,24 +979,32 @@ region text, exec, align=16
             ret
         end
 
-    // write_raw_shell(ptr, len) — writes bytes directly to HANDLE_SHELL_IO
+    // write_pane_raw(pid, ptr, len) — writes bytes directly to pane_io[pid]
     align 4
-    write_raw_shell:
+    write_pane_raw:
         do
-            let src @ abi.s0, slen @ abi.s1, sent @ abi.s2
+            let hio @ abi.s0, src @ abi.s1, slen @ abi.s2, sent @ abi.s3
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, r1 @ abi.ret1
+            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 
-            if a1 == 0 then
+            if a0 >=u core.MAX_PANES then
                 ret
             end
-            frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-                src := a0
-                slen := a1
+            if a2 == 0 then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+                addr @t0, pane_io
+                hio = mem64[t0 + a0 * 8]
+                if hio == 0 then
+                    goto .done
+                end
+                src := a1
+                slen := a2
                 sent = 0
                 while sent <u slen do
                     a0 = sc.SYS_STREAM_WRITE
-                    movi @a1, HANDLE_SHELL_IO
+                    a1 := hio
                     a2 := src
                     a2 += sent
                     a3 := slen
@@ -450,72 +1020,36 @@ region text, exec, align=16
                     end
                     sent += r0
                 end
-            end
-            ret
-        end
-
-    // write_shell_bytes(ptr, len) — sends bytes to HANDLE_SHELL_IO (when active tab owns shell) or echoes locally
-    align 4
-    write_shell_bytes:
-        do
-            let src @ abi.s0, slen @ abi.s1, sent @ abi.s2
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-
-            if a1 == 0 then
-                ret
-            end
-            frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-                src := a0
-                slen := a1
-
-                addr @t0, rstate
-                t1:32 = mem32[t0 + RuntimeState.has_shell]
-                if t1:32 ~= 0 then
-                    addr @a0, term_state
-                    invoke core.active_tab_is_shell
-                    if r0 ~= 0 then
-                        a0 := src
-                        a1 := slen
-                        invoke write_raw_shell
-                        goto .done
-                    end
-                end
-
-                // Local scratch / offline echo for secondary tabs or standalone mode
-                sent = 0
-                while sent <u slen do
-                    t0 = mem8[src + sent]
-                    if t0 == 0x0D then
-                        addr @a0, term_state
-                        addr @a1, str_prompt
-                        a2 = STR_PROMPT_LEN
-                        invoke core.feed_bytes
-                    elseif t0 == 0x0A then
-                        addr @a0, term_state
-                        addr @a1, str_prompt
-                        a2 = STR_PROMPT_LEN
-                        invoke core.feed_bytes
-                    elseif t0 == 0x7F then
-                        addr @a0, term_state
-                        addr @a1, str_bs_echo
-                        a2 = 3
-                        invoke core.feed_bytes
-                    elseif t0 >=u 0x20 then
-                        addr @a0, term_state
-                        a1 := src
-                        a1 += sent
-                        a2 = 1
-                        invoke core.feed_bytes
-                    end
-                    sent += 1
-                end
             .done:
             end
             ret
         end
 
-    // sync_cursor() — reports cursor shape changes to Porygon via shared rt.sync_cursor
+    // write_active_shell(ptr, len) — writes bytes to the currently focused inner pane's real shell.exe!
+    align 4
+    write_active_shell:
+        do
+            let src @ abi.s0, slen @ abi.s1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+            let r0 @ abi.ret0
+
+            if a1 == 0 then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, align 16
+                src := a0
+                slen := a1
+                addr @a0, term_state
+                invoke core.active_pane_id
+                a0 := r0
+                a1 := src
+                a2 := slen
+                invoke write_pane_raw
+            end
+            ret
+        end
+
+    // sync_cursor() — reports cursor shape changes to Porygon
     align 4
     sync_cursor:
         do
@@ -532,7 +1066,7 @@ region text, exec, align=16
             ret
         end
 
-    // cancel_timer(timer_key) — cancels pending one-shot Port timer if armed (0% idle CPU)
+    // cancel_timer(timer_key)
     align 4
     cancel_timer:
         do
@@ -562,13 +1096,13 @@ region text, exec, align=16
             ret
         end
 
-    // arm_timer(timer_key, delay_ms) — cancels any prior instance and arms one-shot rt.AnimTimer
+    // arm_timer(timer_key, delay_ms)
     align 4
     arm_timer:
         do
             let tkey @ abi.s0, dms @ abi.s1
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+            let r0 @ abi.ret0, t0 @ abi.t0
 
             frame save abi.lr, abi.s0, abi.s1, align 16
                 tkey:32 := a0:32
@@ -601,7 +1135,7 @@ region text, exec, align=16
             ret
         end
 
-    // ensure_anim_timer() — syncs one-shot 16 ms KEY_ANIM_TIMER via rt.AnimTimer (0% idle CPU)
+    // ensure_anim_timer()
     align 4
     ensure_anim_timer:
         do
@@ -637,7 +1171,7 @@ region text, exec, align=16
             ret
         end
 
-    // commit_staged_paste() — drains sanitized staged paste bytes and writes to shell (honoring bracketed paste)
+    // commit_staged_paste()
     align 4
     commit_staged_paste:
         do
@@ -658,15 +1192,15 @@ region text, exec, align=16
                     if use_bp ~= 0 then
                         addr @a0, str_bp_start
                         a1 = 6
-                        invoke write_shell_bytes
+                        invoke write_active_shell
                     end
                     addr @a0, clip_buf
                     a1 := plen
-                    invoke write_shell_bytes
+                    invoke write_active_shell
                     if use_bp ~= 0 then
                         addr @a0, str_bp_end
                         a1 = 6
-                        invoke write_shell_bytes
+                        invoke write_active_shell
                     end
                 end
             end
@@ -732,7 +1266,7 @@ region text, exec, align=16
                     if aux_v ~= 0 then
                         addr @a0, key_tx_buf
                         a1 := aux_v
-                        invoke write_shell_bytes
+                        invoke write_active_shell
                     end
                 elseif act:32 == core.ACTION_ARM_TIMER then
                     a0 := aux_v
@@ -765,21 +1299,33 @@ region text, exec, align=16
                     a1 = 1500
                     invoke arm_timer
                 end
+
+                invoke sync_pane_lifecycle
             end
             ret
         end
 
-    // drain_shell_stream() — reads all available bytes from HANDLE_SHELL_IO (end-of-batch flush_frame repaints once)
+    // drain_pane_stream(pid) — reads all available bytes from pane_io[pid]; closes pane/tab/window on shell exit!
     align 4
-    drain_shell_stream:
+    drain_pane_stream:
         do
+            let pid @ abi.s0, hio @ abi.s1
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 
-            frame save abi.lr, align 16
+            if a0 >=u core.MAX_PANES then
+                ret
+            end
+            frame save abi.lr, abi.s0, abi.s1, align 16
+                pid := a0
+                addr @t0, pane_io
+                hio = mem64[t0 + pid * 8]
+                if hio == 0 then
+                    goto .finish
+                end
             .read_more:
                 a0 = sc.SYS_STREAM_READ
-                movi @a1, HANDLE_SHELL_IO
+                a1 := hio
                 addr @a2, shell_rx_buf
                 movi @a3, 2048
                 a4 = 0
@@ -790,37 +1336,29 @@ region text, exec, align=16
                     goto .finish
                 end
                 if r1 ~= err.OK then
-                    // Peer closed or stream error -> unbind from Port (0% idle CPU) & stay open in offline state
-                    addr @t0, rstate
-                    t1 = 0
-                    mem32[t0 + RuntimeState.has_shell] = t1:32
-                    a1 = mem64[t0 + RuntimeState.port_h]
-                    a0 = sc.SYS_PORT_BIND
-                    movi @a2, HANDLE_SHELL_IO
-                    a3 = 0
-                    a4 = KEY_SHELL
-                    a5 = ipc.PORT_BIND_UNBIND
-                    invoke usys.u_syscall5
-                    goto .finish
+                    goto .peer_gone
                 end
                 if r0 == 0 then
-                    // Clean EOF on ByteStream -> unbind from Port so PORT_WAIT never spins 100% CPU
-                    addr @t0, rstate
-                    t1 = 0
-                    mem32[t0 + RuntimeState.has_shell] = t1:32
-                    a1 = mem64[t0 + RuntimeState.port_h]
-                    a0 = sc.SYS_PORT_BIND
-                    movi @a2, HANDLE_SHELL_IO
-                    a3 = 0
-                    a4 = KEY_SHELL
-                    a5 = ipc.PORT_BIND_UNBIND
-                    invoke usys.u_syscall5
+                .peer_gone:
+                    // Shell exited cleanly or crashed -> close this pane (closes tab/window if last!)
+                    addr @a0, term_state
+                    a1 := pid
+                    invoke core.on_pane_exited
+                    if r0:32 == core.ACTION_CLOSE then
+                        movi @a0, proto.HANDLE_WINDOW
+                        invoke window.close
+                        addr @t0, rstate
+                        t1 = 1
+                        mem32[t0 + RuntimeState.should_exit] = t1:32
+                    end
+                    invoke sync_pane_lifecycle
                     goto .finish
                 end
-                a2 := r0
+                a3 := r0
                 addr @a0, term_state
-                addr @a1, shell_rx_buf
-                invoke core.feed_shell_bytes
+                a1 := pid
+                addr @a2, shell_rx_buf
+                invoke core.feed_bytes_to_pane
 
                 // Flush any VT response generated by DSR (e.g. CSI 6n -> ESC[row;colR)
                 addr @a0, term_state
@@ -828,9 +1366,10 @@ region text, exec, align=16
                 a2 = 64
                 invoke core.take_reply
                 if r0 ~= 0 then
-                    a1 := r0
-                    addr @a0, key_tx_buf
-                    invoke write_raw_shell
+                    a2 := r0
+                    a0 := pid
+                    addr @a1, key_tx_buf
+                    invoke write_pane_raw
                 end
                 goto .read_more
 
@@ -839,12 +1378,12 @@ region text, exec, align=16
             ret
         end
 
-    // send_launch_cd() — reads optional HANDLE_LAUNCH_ARGS (Slot 10) and writes sanitized "cd <arg>\n" to HANDLE_SHELL_IO
+    // send_launch_cd() — reads optional HANDLE_LAUNCH_ARGS (Slot 10) and writes sanitized "cd <arg>\n" to Pane 0
     align 4
     send_launch_cd:
         do
             let alen @ abi.s0, idx @ abi.s1
-            let a0 @ abi.arg0, a1 @ abi.arg1
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
             let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 
             frame save abi.lr, abi.s0, abi.s1, locals(arg_buf: u8[256], cmd_buf: u8[264]), align 16
@@ -856,13 +1395,6 @@ region text, exec, align=16
                 end
                 alen := r0
 
-                addr @t0, rstate
-                t1:32 = mem32[t0 + RuntimeState.has_shell]
-                if t1:32 == 0 then
-                    goto .done
-                end
-
-                // Reject any control character (< 0x20 or 0x7F) to prevent command injection
                 addr_stack @a0, frame.arg_buf
                 idx = 0
                 while idx <u alen do
@@ -876,7 +1408,6 @@ region text, exec, align=16
                     idx += 1
                 end
 
-                // Build "cd " + arg + "\n"
                 addr_stack @a1, frame.cmd_buf
                 t0 = 'c'
                 mem8[a1 + 0] = t0
@@ -897,22 +1428,22 @@ region text, exec, align=16
                 t0 = 0x0A
                 mem8[a1 + t1] = t0
 
-                a0 := a1
-                a1 := alen
-                a1 += 4
-                invoke write_raw_shell
+                a0 = 0
+                a2 := alen
+                a2 += 4
+                invoke write_pane_raw
             .done:
             end
             ret
         end
 
-    // handle_drop_payload(arg0=ptr, arg1=len) — strips control chars (< 0x20, 0x7F) and pastes into active shell
+    // handle_drop_payload(ptr, len) — strips control chars (< 0x20, 0x7F) and pastes into active pane shell
     align 4
     handle_drop_payload:
         do
             let src @ abi.s0, slen @ abi.s1, wlen @ abi.s2, idx @ abi.s3
             let a0 @ abi.arg0, a1 @ abi.arg1
-            let t0 @ abi.t0, t1 @ abi.t1
+            let t0 @ abi.t0
 
             frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(clean_buf: u8[256]), align 16
                 src := a0
@@ -935,7 +1466,7 @@ region text, exec, align=16
                 end
                 if wlen ~= 0 then
                     a1 := wlen
-                    invoke write_shell_bytes
+                    invoke write_active_shell
                 end
             end
             ret
@@ -985,6 +1516,8 @@ region text, exec, align=16
                     a4 = 64
                     a5 = 64
                     invoke rt.ensure_pool_size
+
+                    invoke sync_pane_lifecycle
 
                 elseif kind == proto.EVENT_FRAME_SHOWN then
                     addr @a0, rstate
@@ -1143,6 +1676,7 @@ region text, exec, align=16
                                 addr @a0, term_state
                                 addr @a1, font_svc
                                 invoke core.recalc_metrics
+                                invoke sync_pane_resizes
                             else
                                 a0 := rxh
                                 a1 = mem64[stack + frame.new_va]
@@ -1185,18 +1719,15 @@ region text, exec, align=16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 
-            // 1. Initialize VT500 terminal grid & load optional shared RO font/icon VMOs
+            // 1. Initialize multi-inner-window Terminal core & load shared RO font/icon VMOs
             addr @a0, term_state
-            addr @a1, term_cells
-            addr @a2, term_scrollback
-            addr @a3, term_alt_cells
             invoke core.init
             invoke init_assets
 
-            // 2. Create single master Port (0% idle CPU) and bind HANDLE_WINDOW
+            // 2. Create master Port (capacity 64, 0% idle CPU) and bind HANDLE_WINDOW
             a0 = sc.SYS_PORT_CREATE
             movi @a1, proto.HANDLE_SELF_JOB
-            a2 = 16
+            a2 = ipc.PORT_MAX_CQ
             a3 = 0
             a4 = 0
             a5 = 0
@@ -1215,7 +1746,43 @@ region text, exec, align=16
             a5 = 0
             invoke usys.u_syscall5
 
-            // 3. Probe optional Slot 7 (HANDLE_SHELL_IO ByteStream)
+            // 3. Probe Slot 9 (HANDLE_SHELL_BROKER ChannelEnd) & Slot 7 (legacy ByteStream fallback)
+            a0 = sc.SYS_HANDLE_INSPECT
+            movi @a1, HANDLE_SHELL_BROKER
+            a2 = 0
+            a3 = 0
+            a4 = 0
+            a5 = 0
+            invoke usys.u_syscall5
+            if r1 == err.OK then
+                r0 &= 0xFFFF
+                if r0 == typ.OBJ_CHANNEL_END then
+                    a0 = sc.SYS_PORT_CREATE
+                    movi @a1, proto.HANDLE_SELF_JOB
+                    a2 = 4
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke usys.u_syscall5
+                    if r1 == err.OK then
+                        addr @t0, rstate
+                        mem64[t0 + RuntimeState.broker_port_h] = r0
+                        a1 := r0
+                        a0 = sc.SYS_PORT_BIND
+                        movi @a2, HANDLE_SHELL_BROKER
+                        a3 = ipc.SIG_READABLE | ipc.SIG_PEER_CLOSED
+                        a4 = 1
+                        a5 = 0
+                        invoke usys.u_syscall5
+                        if r1 == err.OK then
+                            addr @t0, rstate
+                            t1 = 1
+                            mem32[t0 + RuntimeState.has_broker] = t1:32
+                        end
+                    end
+                end
+            end
+
             a0 = sc.SYS_HANDLE_INSPECT
             movi @a1, HANDLE_SHELL_IO
             a2 = 0
@@ -1228,23 +1795,12 @@ region text, exec, align=16
                 if r0 == typ.OBJ_BYTE_STREAM then
                     addr @t0, rstate
                     t1 = 1
-                    mem32[t0 + RuntimeState.has_shell] = t1:32
-                    a1 = mem64[t0 + RuntimeState.port_h]
-                    a0 = sc.SYS_PORT_BIND
-                    movi @a2, HANDLE_SHELL_IO
-                    a3 = ipc.SIG_READABLE | ipc.SIG_PEER_CLOSED
-                    a4 = KEY_SHELL
-                    a5 = 0
-                    invoke usys.u_syscall5
+                    mem32[t0 + RuntimeState.has_legacy_shell] = t1:32
                 end
             end
 
-            addr @t0, rstate
-            t1:32 = mem32[t0 + RuntimeState.has_shell]
-            if t1:32 == 0 then
-                addr @a0, term_state
-                invoke core.write_offline_banner
-            end
+            // Spawn Pane 0's real shell.exe immediately and handle optional launch `cd` arg
+            invoke sync_pane_lifecycle
             invoke send_launch_cd
 
             // 4. Open pure-CSD toplevel Terminal window (1024x700 logical, min 600x400)
@@ -1319,12 +1875,12 @@ region text, exec, align=16
                 goto .wait_loop
             end
 
-            // Dispatch any fired one-shot timers (Zoom overlay 1500ms / Alt badges 500ms / 16ms Anim tick)
+            // Dispatch fired timers & per-pane shell I/O events
             ev_cnt := r0
             ev_idx = 0
             while ev_idx <u ev_cnt do
                 t0 := ev_idx
-                t0 <<= 6                    // * ipc.PortEvent.SIZE (64)
+                t0 <<= 6
                 addr @t1, port_evs
                 t0 += t1
                 ev_key = mem64[t0 + ipc.PortEvent.user_key]
@@ -1361,6 +1917,12 @@ region text, exec, align=16
                         addr @a0, term_state
                         invoke core.on_anim_tick
                     end
+                elseif ev_key >=u KEY_PANE_IO_BASE then
+                    a0 := ev_key
+                    a0 -= KEY_PANE_IO_BASE
+                    if a0 <u core.MAX_PANES then
+                        invoke drain_pane_stream
+                    end
                 end
                 ev_idx += 1
             end
@@ -1374,7 +1936,7 @@ region text, exec, align=16
             invoke window.receive_event
             t0 = err.ERR_AGAIN
             if r1 == t0 then
-                goto .check_shell
+                goto .drain_panes
             end
             if r1 ~= err.OK then
                 goto .exit_now
@@ -1391,18 +1953,31 @@ region text, exec, align=16
             end
             goto .drain_window
 
-        .check_shell:
-            addr @t0, rstate
-            t1:32 = mem32[t0 + RuntimeState.has_shell]
-            if t1:32 ~= 0 then
-                invoke drain_shell_stream
+        .drain_panes:
+            // Also non-blockingly drain any newly spawned pane streams so banners appear on frame 0
+            ev_idx = 0
+            while ev_idx <u core.MAX_PANES do
+                addr @t0, pane_io
+                t1 = mem64[t0 + ev_idx * 8]
+                if t1 ~= 0 then
+                    a0 := ev_idx
+                    invoke drain_pane_stream
+                end
+                ev_idx += 1
             end
-            // Coalesce cursor & frame presentation to ONCE per wake batch
+
             invoke sync_cursor
             invoke flush_frame
             goto .wait_loop
 
         .exit_now:
+            ev_idx = 0
+            while ev_idx <u core.MAX_PANES do
+                a0 := ev_idx
+                invoke teardown_pane
+                ev_idx += 1
+            end
+
             addr @t0, rstate
             a0 = mem64[t0 + RuntimeState.pool + rt.SurfacePool.vmo_h]
             a1 = mem64[t0 + RuntimeState.pool + rt.SurfacePool.vmo_va]
