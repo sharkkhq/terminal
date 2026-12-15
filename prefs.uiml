@@ -1,0 +1,184 @@
+<window id="prefs-window" title="Terminal Preferences" width="720" height="540" min-width="560" min-height="420">
+    <header-bar id="prefs-header">
+        <label slot="center">Terminal Preferences</label>
+        <button id="btn-reset" slot="end">Reset Defaults</button>
+    </header-bar>
+
+    <box class="prefs-body">
+        <box class="sidebar prefs-sidebar">
+            <label class="sidebar-heading">GENERAL</label>
+            <list-box id="prefs-nav" class="prefs-nav">
+                <box id="nav-profiles" checked="true">
+                    <icon name="preferences-color-symbolic" size="16"/>
+                    <label>Profiles</label>
+                </box>
+                <box id="nav-prompt">
+                    <icon name="utilities-terminal-symbolic" size="16"/>
+                    <label>Prompt</label>
+                </box>
+                <box id="nav-behavior">
+                    <icon name="preferences-system-symbolic" size="16"/>
+                    <label>Behavior</label>
+                </box>
+            </list-box>
+            <label class="sidebar-heading">PROFILES</label>
+            <list-box id="prefs-profiles" class="prefs-nav"/>
+            <box class="prefs-prof-actions">
+                <button id="btn-dup-prof" class="flat">Duplicate</button>
+                <button id="btn-del-prof" class="flat destructive">Delete</button>
+            </box>
+        </box>
+
+        <scroll-view class="prefs-content">
+            <box id="pane-profiles" class="prefs-pane">
+                <box class="prefs-title-row">
+                    <label id="lbl-prof-name" class="h2">Default</label>
+                    <label class="badge">Active Profile</label>
+                </box>
+
+                <label class="prefs-section">COLOR SCHEME</label>
+                <box id="scheme-grid" class="scheme-grid"/>
+
+                <label class="prefs-section">TEXT &amp; CURSOR</label>
+                <box class="card prefs-card">
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Font Size</label>
+                            <label class="caption">Zoom scale for this terminal profile</label>
+                        </box>
+                        <box class="linked">
+                            <button id="btn-font-dec">-</button>
+                            <button id="btn-font-reset">100%</button>
+                            <button id="btn-font-inc">+</button>
+                        </box>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Cursor Shape</label>
+                            <label class="caption">Cursor style inside active panes</label>
+                        </box>
+                        <mode-buttons id="mb-cursor" items="Block|I-Beam|Underline" selected="0"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Inner Padding</label>
+                            <label class="caption">Breathing room around cell grid</label>
+                        </box>
+                        <mode-buttons id="mb-padding" items="Compact|Normal|Relaxed" selected="1"/>
+                    </box>
+                </box>
+            </box>
+
+            <box id="pane-prompt" class="prefs-pane hidden">
+                <label class="prefs-section">PROMPT STYLE</label>
+                <box class="card prefs-card">
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Preset</label>
+                            <label class="caption">Quick prompt theme saved to /Settings/shell.toml</label>
+                        </box>
+                        <mode-buttons id="mb-preset" items="Ruby|Minimal|Classic|Powerline|Clean" selected="0"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Prompt Symbol</label>
+                            <label class="caption">Character shown before your command</label>
+                        </box>
+                        <mode-buttons id="mb-symbol" items="$|%|&gt;|~|#" selected="0"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Path Display</label>
+                            <label class="caption">Working directory format in prompt</label>
+                        </box>
+                        <mode-buttons id="mb-path" items="Short|Full|Basename" selected="0"/>
+                    </box>
+                </box>
+
+                <label class="prefs-section">PROMPT OPTIONS</label>
+                <box class="card prefs-card">
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Show Exit Code</label>
+                            <label class="caption">Highlight non-zero exit status on errors</label>
+                        </box>
+                        <switch id="sw-exit-code"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Show Startup Banner</label>
+                            <label class="caption">Display Ruby shell welcome banner in new panes</label>
+                        </box>
+                        <switch id="sw-banner"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Show Hostname</label>
+                            <label class="caption">Include machine name before working directory</label>
+                        </box>
+                        <switch id="sw-host"/>
+                    </box>
+                </box>
+            </box>
+
+            <box id="pane-behavior" class="prefs-pane hidden">
+                <label class="prefs-section">APPEARANCE &amp; INTERACTION</label>
+                <box class="card prefs-card">
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Follow System Style</label>
+                            <label class="caption">Match Emerald Light / Dark appearance automatically</label>
+                        </box>
+                        <switch id="sw-follow-sys"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Dim Unfocused Split Panes</label>
+                            <label class="caption">Subtly dim inactive split panes to spotlight focus</label>
+                        </box>
+                        <switch id="sw-dim-panes"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Natural Copy / Paste</label>
+                            <label class="caption">Use Ctrl+C / Ctrl+V when text is selected</label>
+                        </box>
+                        <switch id="sw-nat-cp"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Warn Before Unsafe Paste</label>
+                            <label class="caption">Confirm multi-line or administrative commands</label>
+                        </box>
+                        <switch id="sw-unsafe-paste"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Auto-Hide Tab Bar</label>
+                            <label class="caption">Hide the tab strip when only one tab is open</label>
+                        </box>
+                        <switch id="sw-auto-hide"/>
+                    </box>
+                    <box class="prefs-sep"/>
+                    <box class="prefs-row">
+                        <box class="prefs-row-text">
+                            <label class="prefs-row-title">Alt+1..9 Switches Tabs</label>
+                            <label class="caption">Jump directly to tabs with Alt+1 through Alt+9</label>
+                        </box>
+                        <switch id="sw-alt-tab"/>
+                    </box>
+                </box>
+            </box>
+        </scroll-view>
+    </box>
+</window>

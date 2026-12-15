@@ -11,11 +11,67 @@ import "user/lib/milotic/types.hydro" as mtypes
 import "user/lib/milotic/milotic.hydro" as milotic
 import "user/apps/terminal/terminal_core.hydro" as core
 
-export const TERM_UI_NODES: u32   = 192
-export const TERM_UI_STRINGS: u32 = 16384
-export const TERM_UI_RULES: u32   = 640
-export const TERM_UI_DECLS: u32   = 2048
-export const TERM_UI_TRACKS: u32  = 64
+export const TERM_UI_NODES: u32      = 192
+export const TERM_UI_STRINGS: u32    = 16384
+export const TERM_UI_RULES: u32      = 640
+export const TERM_UI_DECLS: u32      = 2048
+export const TERM_UI_TRACKS: u32     = 64
+export const TERM_PREFS_NODES: u32   = 256
+export const TERM_PREFS_STRINGS: u32 = 16384
+
+export struct TermPrefs
+    tree:               *mtypes.Tree
+    sheet:              *mtypes.Stylesheet
+    ready:              u32
+    id_nav_profiles:    i32
+    id_nav_prompt:      i32
+    id_nav_behavior:    i32
+    id_profiles_list:   i32
+    id_btn_reset:       i32
+    id_btn_dup:         i32
+    id_btn_del:         i32
+    id_pane_profiles:   i32
+    id_pane_prompt:     i32
+    id_pane_behavior:   i32
+    id_lbl_prof_name:   i32
+    id_scheme_grid:     i32
+    id_btn_font_dec:    i32
+    id_btn_font_reset:  i32
+    id_btn_font_inc:    i32
+    id_mb_cursor:       i32
+    id_mb_padding:      i32
+    id_mb_preset:       i32
+    id_mb_symbol:       i32
+    id_mb_path:         i32
+    id_sw_exit:         i32
+    id_sw_banner:       i32
+    id_sw_host:         i32
+    id_sw_follow:       i32
+    id_sw_dim:          i32
+    id_sw_nat_cp:       i32
+    id_sw_unsafe:       i32
+    id_sw_autohide:     i32
+    id_sw_alttab:       i32
+    prof_nodes:         [12]i32
+    prof_node_cnt:      u32
+    scheme_nodes:       [16]i32
+    scheme_node_cnt:    u32
+    last_log_w:         i32
+    last_log_h:         i32
+    last_scale_q16:     u32
+    last_theme:         u32
+    last_accent:        u32
+    last_focused:       u32
+    last_maximized:     u32
+    last_tab:           u32
+    last_prof_cnt:      u32
+    last_active_prof:   u32
+    last_scheme_cnt:    u32
+    last_active_scheme: u32
+    last_font_pct:      u32
+    last_flags_hash:    u32
+    dirty:              u32
+end
 
 export struct TermChromeAssets
     uiml_ptr:    *const u8
@@ -70,6 +126,7 @@ export struct TermChrome
     last_search_open:     u32
     last_search_matches:  u32
     last_search_cur:      u32
+    last_paste_dlg:       u32
     last_title_len:       u32
     last_title:           [48]u8
     chrome_dirty:         u32
@@ -145,6 +202,7 @@ region text
         ch.last_search_open = 0xFFFFFFFF
         ch.last_search_matches = 0xFFFFFFFF
         ch.last_search_cur = 0xFFFFFFFF
+        ch.last_paste_dlg = 0
         ch.last_title_len = 0
         ch.chrome_dirty = 1
 
@@ -344,6 +402,32 @@ region text
         if tree.need_resolve ~= 0 then need_resolve = true end
         if tree.need_relayout ~= 0 then need_layout = true end
 
+        // Sync Unsafe Paste modal dialog onto Milotic's built-in MessageDialog overlay
+        local pd_open: u32 = st.paste_dialog_open as u32
+        if pd_open ~= ch.last_paste_dlg then
+            ch.last_paste_dlg = pd_open
+            if pd_open ~= 0 then
+                local ds: mtypes.DialogSpec = {
+                    title_ptr = "Paste Potentially Unsafe Text?",
+                    title_len = 30,
+                    body_ptr = "This clipboard text contains multiple lines or administrative commands. Review before pasting.",
+                    body_len = 94,
+                    icon_ptr = "dialog-warning-symbolic",
+                    icon_len = 23,
+                    cancel_ptr = "Cancel",
+                    cancel_len = 6,
+                    confirm_ptr = "Paste Anyway",
+                    confirm_len = 12,
+                    destructive = 1,
+                    ..0,
+                }
+                milotic.dialog_show(tree, &ds)
+            else
+                milotic.dialog_dismiss(tree)
+            end
+            ch.chrome_dirty = 1
+        end
+
         if need_resolve then
             milotic.resolve(tree, sheet, eff_theme, st.accent)
             tree.need_resolve = 0
@@ -446,6 +530,19 @@ region text
         elseif ev_k == (mtypes.EVENT_BEGIN_RESIZE as u32) then
             out.action = core.ACTION_BEGIN_RESIZE
             out.aux = tree.last_event.aux
+        elseif ev_k == (mtypes.EVENT_DIALOG_CONFIRM as u32) then
+            st.paste_dialog_open = 0
+            ch.last_paste_dlg = 0
+            out.action = core.ACTION_COMMIT_PASTE
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
+        elseif ev_k == (mtypes.EVENT_DIALOG_CANCEL as u32) then
+            st.paste_dialog_open = 0
+            st.paste_pending_len = 0
+            ch.last_paste_dlg = 0
+            out.action = core.ACTION_REPAINT
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
         elseif ev_k == (mtypes.EVENT_CONTEXT_MENU as u32) then
             // Right-click on a tab opens tab context menu
             local ti: u32 = 0
@@ -544,6 +641,19 @@ region text
             if (ev.modifiers & (devt.MOD_SHIFT as u32)) ~= 0 then dir = -1 end
             core.chrome_search_step(st, dir)
             out.action = core.ACTION_REPAINT
+        elseif ev_k == (mtypes.EVENT_DIALOG_CONFIRM as u32) then
+            st.paste_dialog_open = 0
+            ch.last_paste_dlg = 0
+            out.action = core.ACTION_COMMIT_PASTE
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
+        elseif ev_k == (mtypes.EVENT_DIALOG_CANCEL as u32) then
+            st.paste_dialog_open = 0
+            st.paste_pending_len = 0
+            ch.last_paste_dlg = 0
+            out.action = core.ACTION_REPAINT
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
         end
         if tree.dirty_count > 0 then
             st.dirty_full = 1
@@ -590,6 +700,395 @@ region text
         milotic.paint_overlays(ch.tree, &pctx)
         mtypes.clear_dirty(ch.tree)
         ch.chrome_dirty = 0
+    end
+
+    // ========================================================================
+    // Secondary Terminal Preferences Window (Milotic UIML + CSS, shared sheet)
+    // ========================================================================
+
+    export function prefs_init(pr: *TermPrefs, tree: *mtypes.Tree, sheet: *mtypes.Stylesheet, uiml_ptr: *const u8, uiml_len: u64): u32
+        pr.tree = tree
+        pr.sheet = sheet
+        pr.ready = 0
+        pr.prof_node_cnt = 0
+        pr.scheme_node_cnt = 0
+        pr.last_log_w = 0; pr.last_log_h = 0; pr.last_scale_q16 = 0
+        pr.last_theme = 0xFFFFFFFF; pr.last_accent = 0xFFFFFFFF
+        pr.last_focused = 0xFFFFFFFF; pr.last_maximized = 0xFFFFFFFF
+        pr.last_tab = 0xFFFFFFFF; pr.last_prof_cnt = 0xFFFFFFFF
+        pr.last_active_prof = 0xFFFFFFFF; pr.last_scheme_cnt = 0xFFFFFFFF
+        pr.last_active_scheme = 0xFFFFFFFF; pr.last_font_pct = 0xFFFFFFFF
+        pr.last_flags_hash = 0xFFFFFFFF
+        pr.dirty = 1
+
+        local diag: mtypes.Diagnostic
+        if milotic.load_uiml(tree, uiml_ptr, uiml_len, &diag) ~= 0 then
+            return 1
+        end
+        tree.host.resize_border_pt = 6
+        milotic.set_window_controls(tree, 0, 0, 1)
+
+        pr.id_nav_profiles   = milotic.find_by_id(tree, "nav-profiles", 12)
+        pr.id_nav_prompt     = milotic.find_by_id(tree, "nav-prompt", 10)
+        pr.id_nav_behavior   = milotic.find_by_id(tree, "nav-behavior", 12)
+        pr.id_profiles_list  = milotic.find_by_id(tree, "prefs-profiles", 14)
+        pr.id_btn_reset      = milotic.find_by_id(tree, "btn-reset", 9)
+        pr.id_btn_dup        = milotic.find_by_id(tree, "btn-dup-prof", 12)
+        pr.id_btn_del        = milotic.find_by_id(tree, "btn-del-prof", 12)
+        pr.id_pane_profiles  = milotic.find_by_id(tree, "pane-profiles", 13)
+        pr.id_pane_prompt    = milotic.find_by_id(tree, "pane-prompt", 11)
+        pr.id_pane_behavior  = milotic.find_by_id(tree, "pane-behavior", 13)
+        pr.id_lbl_prof_name  = milotic.find_by_id(tree, "lbl-prof-name", 13)
+        pr.id_scheme_grid    = milotic.find_by_id(tree, "scheme-grid", 11)
+        pr.id_btn_font_dec   = milotic.find_by_id(tree, "btn-font-dec", 12)
+        pr.id_btn_font_reset = milotic.find_by_id(tree, "btn-font-reset", 14)
+        pr.id_btn_font_inc   = milotic.find_by_id(tree, "btn-font-inc", 12)
+        pr.id_mb_cursor      = milotic.find_by_id(tree, "mb-cursor", 9)
+        pr.id_mb_padding     = milotic.find_by_id(tree, "mb-padding", 10)
+        pr.id_mb_preset      = milotic.find_by_id(tree, "mb-preset", 9)
+        pr.id_mb_symbol      = milotic.find_by_id(tree, "mb-symbol", 9)
+        pr.id_mb_path        = milotic.find_by_id(tree, "mb-path", 7)
+        pr.id_sw_exit        = milotic.find_by_id(tree, "sw-exit-code", 12)
+        pr.id_sw_banner      = milotic.find_by_id(tree, "sw-banner", 9)
+        pr.id_sw_host        = milotic.find_by_id(tree, "sw-host", 7)
+        pr.id_sw_follow      = milotic.find_by_id(tree, "sw-follow-sys", 13)
+        pr.id_sw_dim         = milotic.find_by_id(tree, "sw-dim-panes", 12)
+        pr.id_sw_nat_cp      = milotic.find_by_id(tree, "sw-nat-cp", 9)
+        pr.id_sw_unsafe      = milotic.find_by_id(tree, "sw-unsafe-paste", 15)
+        pr.id_sw_autohide    = milotic.find_by_id(tree, "sw-auto-hide", 12)
+        pr.id_sw_alttab      = milotic.find_by_id(tree, "sw-alt-tab", 10)
+
+        pr.ready = 1
+        return 0
+    end
+
+    export function prefs_sync(pr: *TermPrefs, st: *core.State, fonts: *font.Service): u32
+        if pr.ready == 0 then return 0 end
+        local tree: *mtypes.Tree = pr.tree
+        local sheet: *const mtypes.Stylesheet = pr.sheet
+        local need_resolve: bool = false
+        local need_layout: bool = false
+
+        if st.theme ~= pr.last_theme or st.accent ~= pr.last_accent then
+            pr.last_theme = st.theme
+            pr.last_accent = st.accent
+            need_resolve = true
+        end
+        if st.prefs_focused ~= pr.last_focused then
+            pr.last_focused = st.prefs_focused
+            local bd: u32 = 1
+            if st.prefs_focused ~= 0 then bd = 0 end
+            milotic.set_backdrop(tree, bd)
+            need_resolve = true
+        end
+        local pmax: u32 = st.prefs_maximized as u32
+        if pmax ~= pr.last_maximized then
+            pr.last_maximized = pmax
+            milotic.set_maximized(tree, pmax)
+            need_resolve = true
+        end
+        if st.prefs_log_w ~= pr.last_log_w or st.prefs_log_h ~= pr.last_log_h or st.prefs_scale_q16 ~= pr.last_scale_q16 then
+            pr.last_log_w = st.prefs_log_w
+            pr.last_log_h = st.prefs_log_h
+            pr.last_scale_q16 = st.prefs_scale_q16
+            need_layout = true
+        end
+
+        local ptab: u32 = st.prefs_tab as u32
+        if ptab ~= pr.last_tab then
+            pr.last_tab = ptab
+            local c0: u32 = 0; if ptab == 0 then c0 = 1 end
+            local c1: u32 = 0; if ptab == 1 then c1 = 1 end
+            local c2: u32 = 0; if ptab == 2 then c2 = 1 end
+            milotic.set_checked(tree, pr.id_nav_profiles, c0)
+            milotic.set_checked(tree, pr.id_nav_prompt,   c1)
+            milotic.set_checked(tree, pr.id_nav_behavior, c2)
+            set_hidden(tree, pr.id_pane_profiles, ptab ~= 0)
+            set_hidden(tree, pr.id_pane_prompt,   ptab ~= 1)
+            set_hidden(tree, pr.id_pane_behavior, ptab ~= 2)
+            need_resolve = true
+            need_layout = true
+        end
+
+        local pcnt: u32 = core.prefs_profile_count(st)
+        local ap: u32 = core.prefs_active_profile(st)
+        if pcnt ~= pr.last_prof_cnt or ap ~= pr.last_active_prof then
+            pr.last_prof_cnt = pcnt
+            pr.last_active_prof = ap
+            milotic.clear_children(tree, pr.id_profiles_list)
+            pr.prof_node_cnt = 0
+            local nbuf: [48]u8
+            local i: u32 = 0
+            while i < pcnt and i < 12 do
+                local row_id: i32 = milotic.add_node(tree, pr.id_profiles_list, mtypes.Tag.Box)
+                if row_id < 0 then break end
+                pr.prof_nodes[i] = row_id
+                pr.prof_node_cnt = i + 1
+                local ico_id: i32 = milotic.add_node(tree, row_id, mtypes.Tag.Icon)
+                if ico_id >= 0 then
+                    milotic.set_icon(tree, ico_id, "utilities-terminal-symbolic", 27)
+                    milotic.set_icon_size(tree, ico_id, 15)
+                end
+                local nlen: u32 = core.prefs_profile_name(st, i, &nbuf[0], 48)
+                local lbl_id: i32 = milotic.add_node(tree, row_id, mtypes.Tag.Label)
+                if lbl_id >= 0 then
+                    milotic.set_text(tree, lbl_id, &nbuf[0], nlen as u64)
+                end
+                local is_act: u32 = 0
+                if i == ap then is_act = 1 end
+                milotic.set_checked(tree, row_id, is_act)
+                if i == ap then
+                    milotic.set_text(tree, pr.id_lbl_prof_name, &nbuf[0], nlen as u64)
+                end
+                i += 1
+            end
+            local dis_del: u32 = 0
+            if pcnt <= 1 then dis_del = 1 end
+            milotic.set_disabled(tree, pr.id_btn_del, dis_del)
+            need_resolve = true
+            need_layout = true
+        end
+
+        local scnt: u32 = core.prefs_scheme_count(st)
+        local asch: u32 = core.prefs_active_scheme(st)
+        if scnt ~= pr.last_scheme_cnt or asch ~= pr.last_active_scheme then
+            pr.last_scheme_cnt = scnt
+            pr.last_active_scheme = asch
+            milotic.clear_children(tree, pr.id_scheme_grid)
+            pr.scheme_node_cnt = 0
+            local sbuf: [48]u8
+            local j: u32 = 0
+            while j < scnt and j < 16 do
+                local bid: i32 = milotic.add_node(tree, pr.id_scheme_grid, mtypes.Tag.Button)
+                if bid < 0 then break end
+                pr.scheme_nodes[j] = bid
+                pr.scheme_node_cnt = j + 1
+                milotic.add_class(tree, bid, "scheme-btn", 10)
+                if j == asch then
+                    milotic.add_class(tree, bid, "active", 6)
+                end
+                local slen: u32 = core.prefs_scheme_label(st, j, &sbuf[0], 48)
+                milotic.set_text(tree, bid, &sbuf[0], slen as u64)
+                j += 1
+            end
+            need_resolve = true
+            need_layout = true
+        end
+
+        local fpct: u32 = core.prefs_active_font_pct(st)
+        if fpct ~= pr.last_font_pct then
+            pr.last_font_pct = fpct
+            local fbuf: [12]u8
+            local fp: u32 = append_u32(&fbuf[0], 0, 10, fpct)
+            fbuf[fp] = 37; fp += 1 // '%'
+            milotic.set_text(tree, pr.id_btn_font_reset, &fbuf[0], fp as u64)
+            need_layout = true
+        end
+
+        local fhash: u32 = core.prefs_pack_state(st)
+        if fhash ~= pr.last_flags_hash then
+            pr.last_flags_hash = fhash
+            milotic.set_value(tree, pr.id_mb_cursor,  (fhash & 3) as i32)
+            milotic.set_value(tree, pr.id_mb_padding, ((fhash >> 2) & 3) as i32)
+            milotic.set_value(tree, pr.id_mb_preset,  ((fhash >> 4) & 7) as i32)
+            milotic.set_value(tree, pr.id_mb_symbol,  ((fhash >> 7) & 7) as i32)
+            milotic.set_value(tree, pr.id_mb_path,    ((fhash >> 10) & 3) as i32)
+            milotic.set_checked(tree, pr.id_sw_exit,     (fhash >> 12) & 1)
+            milotic.set_checked(tree, pr.id_sw_banner,   (fhash >> 13) & 1)
+            milotic.set_checked(tree, pr.id_sw_host,     (fhash >> 14) & 1)
+            milotic.set_checked(tree, pr.id_sw_follow,   (fhash >> 15) & 1)
+            milotic.set_checked(tree, pr.id_sw_dim,      (fhash >> 16) & 1)
+            milotic.set_checked(tree, pr.id_sw_nat_cp,   (fhash >> 17) & 1)
+            milotic.set_checked(tree, pr.id_sw_unsafe,   (fhash >> 18) & 1)
+            milotic.set_checked(tree, pr.id_sw_autohide, (fhash >> 19) & 1)
+            milotic.set_checked(tree, pr.id_sw_alttab,   (fhash >> 20) & 1)
+            need_resolve = true
+            need_layout = true
+        end
+
+        if tree.need_resolve ~= 0 then need_resolve = true end
+        if tree.need_relayout ~= 0 then need_layout = true end
+
+        if need_resolve then
+            milotic.resolve(tree, sheet, st.theme, st.accent)
+            tree.need_resolve = 0
+            need_layout = true
+        end
+        if need_layout and st.prefs_log_w > 0 and st.prefs_log_h > 0 then
+            local sc: u32 = st.prefs_scale_q16
+            if sc < 32768 then sc = 65536 end
+            milotic.layout(tree, st.prefs_log_w, st.prefs_log_h, sc, fonts)
+            tree.need_relayout = 0
+            pr.dirty = 1
+            st.prefs_dirty = 1
+            return 1
+        end
+        return 0
+    end
+
+    export function prefs_on_pointer(pr: *TermPrefs, st: *core.State, ev: *const proto.PointerEvent, now_ns: u64, out: *core.PointerOutcome)
+        out.action = core.ACTION_NONE
+        out.aux = 0
+        if pr.ready == 0 then return end
+        local tree: *mtypes.Tree = pr.tree
+        local kind: u32 = ev.kind
+        local lx: i32 = ev.x_q8 >> 8
+        local ly: i32 = ev.y_q8 >> 8
+
+        if kind == (proto.POINTER_LEAVE as u32) then
+            milotic.on_pointer_leave(tree)
+            if tree.dirty_count > 0 then st.prefs_dirty = 1 end
+            return
+        elseif kind == (proto.POINTER_SCROLL as u32) then
+            if milotic.on_scroll_wheel(tree, lx, ly, ev.scroll_y) ~= 0 then
+                st.prefs_dirty = 1
+                out.action = core.ACTION_REPAINT
+            end
+            return
+        end
+
+        local ev_k: u32 = mtypes.EVENT_NONE as u32
+        local now_ms: u64 = now_ns / 1000000
+        if kind == (proto.POINTER_MOVE as u32) or kind == (proto.POINTER_ENTER as u32) then
+            ev_k = milotic.on_pointer_move(tree, lx, ly)
+            if tree.dirty_count > 0 then
+                st.prefs_dirty = 1
+                out.action = core.ACTION_REPAINT
+            end
+            return
+        elseif kind == (proto.POINTER_DOWN as u32) then
+            ev_k = milotic.on_pointer_button_at(tree, lx, ly, ev.button, 1, now_ms)
+        elseif kind == (proto.POINTER_UP as u32) then
+            ev_k = milotic.on_pointer_button_at(tree, lx, ly, ev.button, 0, now_ms)
+        end
+
+        local nid: i32 = tree.last_event.node_id
+        local hit: i32 = 0
+
+        if ev_k == (mtypes.EVENT_CLOSE_REQUESTED as u32) then
+            out.action = core.ACTION_CLOSE_PREFS
+            return
+        elseif ev_k == (mtypes.EVENT_MINIMIZE_REQ as u32) then
+            out.action = core.ACTION_MINIMIZE
+            return
+        elseif ev_k == (mtypes.EVENT_TOGGLE_MAXIMIZE as u32) then
+            out.action = core.ACTION_TOGGLE_MAX
+            return
+        elseif ev_k == (mtypes.EVENT_BEGIN_MOVE as u32) then
+            out.action = core.ACTION_BEGIN_MOVE
+            return
+        elseif ev_k == (mtypes.EVENT_BEGIN_RESIZE as u32) then
+            out.action = core.ACTION_BEGIN_RESIZE
+            out.aux = tree.last_event.aux
+            return
+        elseif ev_k == (mtypes.EVENT_CLICK as u32) then
+            if nid == pr.id_btn_reset then hit = 2
+            elseif nid == pr.id_nav_profiles then hit = 10
+            elseif nid == pr.id_nav_prompt then hit = 11
+            elseif nid == pr.id_nav_behavior then hit = 12
+            elseif nid == pr.id_btn_dup then hit = 120
+            elseif nid == pr.id_btn_del then hit = 121
+            elseif nid == pr.id_btn_font_dec then hit = 160
+            elseif nid == pr.id_btn_font_reset then hit = 161
+            elseif nid == pr.id_btn_font_inc then hit = 162
+            else
+                local i: u32 = 0
+                while i < pr.prof_node_cnt do
+                    if nid == pr.prof_nodes[i] then hit = 100 + (i as i32); break end
+                    i += 1
+                end
+                if hit == 0 then
+                    local j: u32 = 0
+                    while j < pr.scheme_node_cnt do
+                        if nid == pr.scheme_nodes[j] then hit = 130 + (j as i32); break end
+                        j += 1
+                    end
+                end
+            end
+        elseif ev_k == (mtypes.EVENT_CHANGE as u32) then
+            local v: i32 = tree.last_event.aux as i32
+            if nid == pr.id_nav_profiles then hit = 10
+            elseif nid == pr.id_nav_prompt then hit = 11
+            elseif nid == pr.id_nav_behavior then hit = 12
+            elseif nid == pr.id_mb_cursor and v >= 0 and v <= 2 then hit = 150 + v
+            elseif nid == pr.id_mb_padding and v >= 0 and v <= 2 then hit = 170 + v
+            elseif nid == pr.id_mb_preset and v >= 0 and v <= 4 then hit = 200 + v
+            elseif nid == pr.id_mb_symbol and v >= 0 and v <= 4 then hit = 210 + v
+            elseif nid == pr.id_mb_path and v >= 0 and v <= 2 then hit = 250 + v
+            elseif nid == pr.id_sw_exit then hit = 260
+            elseif nid == pr.id_sw_banner then hit = 261
+            elseif nid == pr.id_sw_host then hit = 262
+            elseif nid == pr.id_sw_follow then hit = 300
+            elseif nid == pr.id_sw_dim then hit = 301
+            elseif nid == pr.id_sw_nat_cp then hit = 302
+            elseif nid == pr.id_sw_unsafe then hit = 303
+            elseif nid == pr.id_sw_autohide then hit = 304
+            elseif nid == pr.id_sw_alttab then hit = 305
+            else
+                local i: u32 = 0
+                while i < pr.prof_node_cnt do
+                    if nid == pr.prof_nodes[i] then hit = 100 + (i as i32); break end
+                    i += 1
+                end
+            end
+        end
+
+        if hit > 0 then
+            out.action = core.prefs_apply_action(st, hit, now_ns)
+            pr.dirty = 1
+            st.prefs_dirty = 1
+        elseif tree.dirty_count > 0 then
+            st.prefs_dirty = 1
+            out.action = core.ACTION_REPAINT
+        end
+    end
+
+    export function prefs_on_key(pr: *TermPrefs, st: *core.State, ev: *const proto.KeyEvent, out: *core.PointerOutcome)
+        out.action = core.ACTION_NONE
+        out.aux = 0
+        local is_down: u32 = 0
+        if (ev.key_flags & ((devt.KEY_DOWN as u32) | (devt.KEY_REPEAT as u32))) ~= 0 then
+            is_down = 1
+        end
+        if is_down == 0 then return end
+        local kc: u32 = ev.hid_code as u32
+        local has_ctrl: bool = (ev.modifiers & (devt.MOD_CTRL as u32)) ~= 0
+        if kc == 41 or (has_ctrl and kc == 26) then // Esc or Ctrl+W
+            out.action = core.ACTION_CLOSE_PREFS
+            return
+        end
+        if pr.ready ~= 0 then
+            milotic.on_key(pr.tree, kc, ev.utf32, ev.modifiers, is_down)
+            if pr.tree.dirty_count > 0 then
+                st.prefs_dirty = 1
+                out.action = core.ACTION_REPAINT
+            end
+        end
+    end
+
+    export function prefs_needs_repaint(pr: *const TermPrefs, st: *const core.State): u32
+        if pr.ready == 0 then return 0 end
+        if pr.dirty ~= 0 or st.prefs_dirty ~= 0 or pr.tree.dirty_count > 0 then
+            return 1
+        end
+        return 0
+    end
+
+    export function prefs_paint(pr: *TermPrefs, st: *core.State, surf_dst: *blit.BlitSurface, res: *const core.RenderResources)
+        if pr.ready == 0 then return end
+        local pctx: mtypes.PaintContext = {
+            surface = surf_dst,
+            fonts = res.fonts,
+            icons_pack = res.icons_pack,
+            icons_len = res.icons_len,
+            scratch = res.scratch,
+            scratch_len = res.scratch_len,
+            ..0,
+        }
+        milotic.paint(pr.tree, &pctx)
+        mtypes.clear_dirty(pr.tree)
+        pr.dirty = 0
+        st.prefs_dirty = 0
     end
 
 end

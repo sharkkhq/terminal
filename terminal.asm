@@ -177,6 +177,9 @@ region rodata, alloc, align=8
     term_uiml_start:
         incbin "user/apps/terminal/view.uiml"
     term_uiml_end:
+    term_prefs_uiml_start:
+        incbin "user/apps/terminal/prefs.uiml"
+    term_prefs_uiml_end:
     term_css_start:
         incbin "user/apps/terminal/style.css"
     term_css_end:
@@ -215,6 +218,10 @@ region bss, write, nobits, align=16
     term_ui_rules:   reserve u8[mtypes.CssRule.SIZE * tchrome.TERM_UI_RULES]
     term_ui_decls:   reserve u8[mtypes.StyleDecl.SIZE * tchrome.TERM_UI_DECLS]
     term_ui_tracks:  reserve u8[mtypes.GridTrack.SIZE * tchrome.TERM_UI_TRACKS]
+    term_prefs:         reserve u8[tchrome.TermPrefs.SIZE]
+    term_prefs_tree:    reserve u8[mtypes.Tree.SIZE]
+    term_prefs_nodes:   reserve u8[mtypes.Node.SIZE * tchrome.TERM_PREFS_NODES]
+    term_prefs_strings: reserve u8[tchrome.TERM_PREFS_STRINGS]
     pane_vmo:        reserve u64[core.MAX_PANES]
     pane_va:         reserve u64[core.MAX_PANES]
     pane_io:         reserve u64[core.MAX_PANES]
@@ -958,12 +965,19 @@ region text, exec, align=16
             end
 
             frame save abi.lr, abi.s0, abi.s1, locals(surf: u8[blit.BlitSurface.SIZE]), align 16
+                addr @a0, term_prefs
+                addr @a1, term_state
+                addr @t0, render_res
+                a2 = mem64[t0 + core.RenderResources.fonts]
+                invoke tchrome.prefs_sync
+
                 addr @t0, rstate
                 pch = mem64[t0 + RuntimeState.prefs_win_ch]
                 t1:32 = mem32[t0 + RuntimeState.prefs_pool + rt.SurfacePool.fresh_pool]
                 if t1:32 == 0 then
-                    addr @a0, term_state
-                    invoke core.prefs_has_dirty
+                    addr @a0, term_prefs
+                    addr @a1, term_state
+                    invoke tchrome.prefs_needs_repaint
                     if r0 == 0 then
                         goto .done
                     end
@@ -994,10 +1008,11 @@ region text, exec, align=16
                 addr_stack @a0, frame.surf
                 invoke blit.surface_init
 
-                addr @a0, term_state
-                addr_stack @a1, frame.surf
-                addr @a2, render_res
-                invoke core.paint_prefs_window
+                addr @a0, term_prefs
+                addr @a1, term_state
+                addr_stack @a2, frame.surf
+                addr @a3, render_res
+                invoke tchrome.prefs_paint
 
                 addr @a0, rstate
                 a3:32 = mem32[a0 + RuntimeState.prefs_cfg_serial]
@@ -3034,11 +3049,12 @@ region text, exec, align=16
                         goto .done
                     end
                     invoke usys.u_clock_monotonic
-                    a2 := r0
-                    addr @a0, term_state
-                    a1 := bufp
-                    addr_stack @a3, frame.pout
-                    invoke core.handle_prefs_window_pointer
+                    a3 := r0
+                    addr @a0, term_prefs
+                    addr @a1, term_state
+                    a2 := bufp
+                    addr_stack @a4, frame.pout
+                    invoke tchrome.prefs_on_pointer
 
                     addr_stack @t0, frame.pout
                     t1:32 = mem32[t0 + core.PointerOutcome.action]
@@ -3077,10 +3093,11 @@ region text, exec, align=16
                     if blen <u proto.KeyEvent.SIZE then
                         goto .done
                     end
-                    addr @a0, term_state
-                    a1 := bufp
-                    addr_stack @a2, frame.pout
-                    invoke core.handle_prefs_window_key
+                    addr @a0, term_prefs
+                    addr @a1, term_state
+                    a2 := bufp
+                    addr_stack @a3, frame.pout
+                    invoke tchrome.prefs_on_key
 
                     addr_stack @t0, frame.pout
                     t1:32 = mem32[t0 + core.PointerOutcome.action]
@@ -3261,6 +3278,22 @@ region text, exec, align=16
             addr @a1, term_ui_tree
             addr @a2, term_ui_sheet
             invoke tchrome.init
+
+            // Initialize Milotic UIML + CSS secondary Preferences window (reusing shared term_ui_sheet!)
+            addr @a0, term_prefs_tree
+            addr @a1, term_prefs_nodes
+            movi @a2, tchrome.TERM_PREFS_NODES
+            addr @a3, term_prefs_strings
+            movi @a4, tchrome.TERM_PREFS_STRINGS
+            invoke milotic.init_tree
+
+            addr @a0, term_prefs
+            addr @a1, term_prefs_tree
+            addr @a2, term_ui_sheet
+            addr @a3, term_prefs_uiml_start
+            addr @a4, term_prefs_uiml_end
+            a4 -= a3
+            invoke tchrome.prefs_init
 
             // Spawn Pane 0's real shell.exe immediately and handle optional launch `cd` arg
             invoke sync_pane_lifecycle
