@@ -346,12 +346,14 @@ region text
 
         if need_resolve then
             milotic.resolve(tree, sheet, eff_theme, st.accent)
+            tree.need_resolve = 0
             need_layout = true
         end
         if need_layout and st.log_w > 0 and st.log_h > 0 then
             local sc: u32 = st.scale_q16
             if sc < 32768 then sc = 65536 end
             milotic.layout(tree, st.log_w, st.log_h, sc, fonts)
+            tree.need_relayout = 0
             local vp_px: mtypes.Rect
             local vp_pt: mtypes.Rect
             if milotic.node_rect_px(tree, ch.id_viewport, &vp_px) ~= 0 and milotic.node_rect_pt(tree, ch.id_viewport, &vp_pt) ~= 0 then
