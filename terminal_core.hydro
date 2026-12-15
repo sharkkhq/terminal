@@ -803,13 +803,13 @@ region text
         sc.cursor = def.cursor
         if def.is_light ~= 0 then
             if st.focused ~= 0 then
-                sc.hb_top = blend_toward(0xFFF4F6FA, def.bg, 224)
-                sc.hb_bot = blend_toward(0xFFDAE0EA, def.bg, 224)
-                sc.hb_fg = 0xFF1E2025
-                sc.hb_fg_dim = 0xFF545861
+                sc.hb_top = blend_toward(0xFFE8E9EC, def.bg, 232)
+                sc.hb_bot = blend_toward(0xFFC8CACF, def.bg, 232)
+                sc.hb_fg = 0xFF16181D
+                sc.hb_fg_dim = 0xFF4A4E57
                 sc.hb_hi = 0xCCFFFFFF
             else
-                sc.hb_top = blend_toward(0xFFF1F2F5, def.bg, 232)
+                sc.hb_top = blend_toward(0xFFE5E6E9, def.bg, 232)
                 sc.hb_bot = sc.hb_top
                 sc.hb_fg = 0xFF646973
                 sc.hb_fg_dim = 0xFF8C919C
@@ -6708,9 +6708,9 @@ region text
         }
         if light then
             if nxt_hov then
-                bspec.fill_top_argb = 0xFFF2F5FA; bspec.fill_bottom_argb = 0xFFD7DCE7; bspec.border_argb = 0x9E000000
+                bspec.fill_top_argb = 0xFFF3F4F6; bspec.fill_bottom_argb = 0xFFC8CBD2; bspec.border_argb = 0x9E000000
             else
-                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFE4E8F0; bspec.border_argb = 0x78000000
+                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFD9DBE0; bspec.border_argb = 0x78000000
             end
             bspec.inner_highlight_argb = 0xCCFFFFFF
         else
@@ -6746,9 +6746,9 @@ region text
         bspec.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
         if light then
             if prv_hov then
-                bspec.fill_top_argb = 0xFFF2F5FA; bspec.fill_bottom_argb = 0xFFD7DCE7; bspec.border_argb = 0x9E000000
+                bspec.fill_top_argb = 0xFFF3F4F6; bspec.fill_bottom_argb = 0xFFC8CBD2; bspec.border_argb = 0x9E000000
             else
-                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFE4E8F0; bspec.border_argb = 0x78000000
+                bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFD9DBE0; bspec.border_argb = 0x78000000
             end
             bspec.inner_highlight_argb = 0xCCFFFFFF
         else
@@ -6798,9 +6798,9 @@ region text
         else
             if light then
                 if cyc_hov then
-                    bspec.fill_top_argb = 0xFFF2F5FA; bspec.fill_bottom_argb = 0xFFD7DCE7; bspec.border_argb = 0x9E000000
+                    bspec.fill_top_argb = 0xFFF3F4F6; bspec.fill_bottom_argb = 0xFFC8CBD2; bspec.border_argb = 0x9E000000
                 else
-                    bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFE4E8F0; bspec.border_argb = 0x78000000
+                    bspec.fill_top_argb = 0xFFFFFFFF; bspec.fill_bottom_argb = 0xFFD9DBE0; bspec.border_argb = 0x78000000
                 end
                 bspec.inner_highlight_argb = 0xCCFFFFFF
             else
@@ -7352,7 +7352,7 @@ region text
             x = kx, y = ky, width = knob_sz, height = knob_sz,
             radius_tl = k_rad, radius_tr = k_rad, radius_br = k_rad, radius_bl = k_rad,
             fill_top_argb = color.scale_alpha(0xFFFFFFFF, alpha_u8),
-            fill_bottom_argb = color.scale_alpha(0xFFE4E8F0, alpha_u8),
+            fill_bottom_argb = color.scale_alpha(0xFFE6E8EC, alpha_u8),
             border_argb = color.scale_alpha(bdr, alpha_u8), border_width_px = 1,
             border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
             inner_highlight_argb = color.scale_alpha(0xCCFFFFFF, alpha_u8),
@@ -7789,9 +7789,9 @@ region text
             end
             if light then
                 if st.menu_open ~= 0 and st.menu_hover == bi then
-                    pbox.fill_top_argb = 0xFFF2F5FA; pbox.fill_bottom_argb = 0xFFD7DCE7; pbox.border_argb = 0x9E000000
+                    pbox.fill_top_argb = 0xFFF3F4F6; pbox.fill_bottom_argb = 0xFFC8CBD2; pbox.border_argb = 0x9E000000
                 else
-                    pbox.fill_top_argb = 0xFFFFFFFF; pbox.fill_bottom_argb = 0xFFE4E8F0; pbox.border_argb = 0x78000000
+                    pbox.fill_top_argb = 0xFFFFFFFF; pbox.fill_bottom_argb = 0xFFD9DBE0; pbox.border_argb = 0x78000000
                 end
                 pbox.inner_highlight_argb = 0xCCFFFFFF
             else
@@ -9414,9 +9414,9 @@ region text
         }
         if light then
             if st.paste_dialog_open ~= 0 and st.paste_dialog_hover == 1 then
-                dp_box.fill_top_argb = 0xFFF2F5FA; dp_box.fill_bottom_argb = 0xFFD7DCE7; dp_box.border_argb = 0x9E000000
+                dp_box.fill_top_argb = 0xFFF3F4F6; dp_box.fill_bottom_argb = 0xFFC8CBD2; dp_box.border_argb = 0x9E000000
             else
-                dp_box.fill_top_argb = 0xFFFFFFFF; dp_box.fill_bottom_argb = 0xFFE4E8F0; dp_box.border_argb = 0x78000000
+                dp_box.fill_top_argb = 0xFFFFFFFF; dp_box.fill_bottom_argb = 0xFFD9DBE0; dp_box.border_argb = 0x78000000
             end
             dp_box.inner_highlight_argb = 0xCCFFFFFF
         else
