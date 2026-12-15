@@ -5078,7 +5078,7 @@ resolve_scheme:
             t0 = mem32[r_s2 + 13592]
             if t0 ~= 0 then
         // @loc user/apps/terminal/terminal_core.hydro:806
-            movi @a0, 4293454316
+            movi @a0, 4293125093
             t0 = mem32[r_s1 + 52]
             a1 := t0
             a2 = 232
@@ -5087,7 +5087,7 @@ resolve_scheme:
             t0:32 := t0:32
             mem32[r_s0 + 12] = t0
         // @loc user/apps/terminal/terminal_core.hydro:807
-            movi @a0, 4291349199
+            movi @a0, 4291085512
             t0 = mem32[r_s1 + 52]
             a1 := t0
             a2 = 232
@@ -5096,17 +5096,17 @@ resolve_scheme:
             t0:32 := t0:32
             mem32[r_s0 + 16] = t0
         // @loc user/apps/terminal/terminal_core.hydro:808
-            movi @t0, 4279638045
+            movi @t0, 4280164130
             mem32[r_s0 + 28] = t0
         // @loc user/apps/terminal/terminal_core.hydro:809
-            movi @t0, 4283059799
+            movi @t0, 4283322454
             mem32[r_s0 + 32] = t0
         // @loc user/apps/terminal/terminal_core.hydro:810
             movi @t0, 3439329279
             mem32[r_s0 + 24] = t0
             else
         // @loc user/apps/terminal/terminal_core.hydro:812
-            movi @a0, 4293256937
+            movi @a0, 4293717230
             t0 = mem32[r_s1 + 52]
             a1 := t0
             a2 = 232
@@ -43829,13 +43829,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294178038
+            movi @t0, 4293848560
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291349458
+            movi @t0, 4291349200
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -43849,13 +43849,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294967295
+            movi @t0, 4294704123
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4292467680
+            movi @t0, 4292533472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -44120,13 +44120,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294178038
+            movi @t0, 4293848560
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291349458
+            movi @t0, 4291349200
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -44140,13 +44140,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294967295
+            movi @t0, 4294704123
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4292467680
+            movi @t0, 4292533472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -44500,13 +44500,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294178038
+            movi @t0, 4293848560
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291349458
+            movi @t0, 4291349200
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -44520,13 +44520,13 @@ paint_search_bar:
             addr_stack @t0, frame.l53
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294967295
+            movi @t0, 4294704123
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4292467680
+            movi @t0, 4292533472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l53
@@ -48974,7 +48974,7 @@ draw_pill_switch:
             t1 = mem64[stack + frame.e0]
             t1 += 28
             mem32[t1] = t0
-            movi @a0, 4294967295
+            movi @a0, 4294704123
             a1 := r_s0
             invoke color.scale_alpha
             t0 := r0
@@ -48982,7 +48982,7 @@ draw_pill_switch:
             t1 = mem64[stack + frame.e0]
             t1 += 32
             mem32[t1] = t0
-            movi @a0, 4293322988
+            movi @a0, 4293059559
             a1 := r_s0
             invoke color.scale_alpha
             t0 := r0
@@ -53085,13 +53085,13 @@ paint_theme_menu:
             addr_stack @t0, frame.l39
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294178038
+            movi @t0, 4293848560
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l39
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291349458
+            movi @t0, 4291349200
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l39
@@ -53106,13 +53106,13 @@ paint_theme_menu:
             addr_stack @t0, frame.l39
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294967295
+            movi @t0, 4294704123
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l39
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4292467680
+            movi @t0, 4292533472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l39
@@ -68781,13 +68781,13 @@ paint_unsafe_paste_dialog:
             addr_stack @t0, frame.l58
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294178038
+            movi @t0, 4293848560
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l58
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4291349458
+            movi @t0, 4291349200
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l58
@@ -68802,13 +68802,13 @@ paint_unsafe_paste_dialog:
             addr_stack @t0, frame.l58
             t0 += 32
             mem64[stack + frame.e0] = t0
-            movi @t0, 4294967295
+            movi @t0, 4294704123
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l58
             t0 += 36
             mem64[stack + frame.e0] = t0
-            movi @t0, 4292467680
+            movi @t0, 4292533472
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             addr_stack @t0, frame.l58
@@ -71040,9 +71040,9 @@ end
 // @hydro-input kind=asm path=std/toml.asm ver=1.0.0 blake3=e828e2f8c281b49a724d2142835014482a887075c562d20a4d7d0acf2a8f3af7
 // @hydro-input kind=asm path=std/tui/vt.asm ver=1.0.0 blake3=b0fcf364e1923fb891cf643fd7509c929b4ae4dc6c5f44dd6a87f74d8a57088d
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=44f6fb6f43733d96ab1176b4b3fa7bba10dc82ce4c18f0c8f3ba4e030b498a8b
-// @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=05b025d9463532352377eb215a3159669cae74c6d9ea2cc73e1a038912af76f2
-// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=a161124b0fdba1a32d933a5d61f7fdeee56caee8f1d3e3081d4e12975a3992d4
-// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=694aad0ac77694e059264c7f581fdf20ccba297fe5dd5edd6bd9a8055005b85e
+// @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=ee9e9323fec182863e845c43a5a8ab704a8a060139832cb5b5b5afb3b83c8905
+// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=75ab1074c2e6079effd8d660f02403d740ba7d0ea7fb2ef1fd1dc845757e3c4c
+// @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=86792ab3ff981538e98adb526143f236e549975314e5813e489979146ea4d13d
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=57da419e327f032877c5e4f2c8d7660c6f3205158df816af51deaaa5ab6426f1
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=88e5d5078bf52fed8b46c583985ea821d07b67608d165fe8b3f6a44c9e9bd539
 // @hydro-input kind=asm path=user/lib/gfx/font.asm ver=0.0.0 blake3=34faa10490a8e286482044c35e29e247234a54261602f4d6b5c58bd9727f6200
