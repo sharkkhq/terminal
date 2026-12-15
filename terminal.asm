@@ -41,7 +41,16 @@ import "user/lib/emerald/client.asm" as window
 import "user/lib/emerald/menu.asm" as gmenu
 import "user/lib/emerald/runtime.asm" as rt
 import "user/emerald/common/panel_ui.asm" as ui
+import "user/lib/milotic/types.asm" as mtypes
+import "user/lib/milotic/render_sink.asm" as msink
+import "user/lib/milotic/uiml.asm" as muiml
+import "user/lib/milotic/css.asm" as mcss
+import "user/lib/milotic/layout.asm" as mlay
+import "user/lib/milotic/desktop_preview.asm" as mprev
+import "user/lib/milotic/render.asm" as mren
+import "user/lib/milotic/milotic.asm" as milotic
 import "user/apps/terminal/terminal_core.asm" as core
+import "user/apps/terminal/term_chrome.asm" as tchrome
 
 export _start
 
@@ -162,6 +171,16 @@ region rodata, alloc, align=8
     sm_thelp:    byte "Terminal Help"
     sm_sc_help:  byte "F1"
 
+    sys_css_start:
+        incbin "user/lib/milotic/styles/system.css"
+    sys_css_end:
+    term_uiml_start:
+        incbin "user/apps/terminal/view.uiml"
+    term_uiml_end:
+    term_css_start:
+        incbin "user/apps/terminal/style.css"
+    term_css_end:
+
     emit unicode.rodata
     emit deflate.rodata
     emit codec.rodata
@@ -172,13 +191,30 @@ region rodata, alloc, align=8
     emit shcfg.rodata
     emit tcfg.rodata
     emit ui.rodata
+    emit mtypes.rodata
+    emit msink.rodata
+    emit muiml.rodata
+    emit mcss.rodata
+    emit mlay.rodata
+    emit mprev.rodata
+    emit mren.rodata
+    emit milotic.rodata
     emit core.rodata
+    emit tchrome.rodata
 end
 
 region bss, write, nobits, align=16
     rstate:          reserve u8[RuntimeState.SIZE]
     render_res:      reserve u8[core.RenderResources.SIZE]
     term_state:      reserve u8[core.State.SIZE]
+    term_chrome:     reserve u8[tchrome.TermChrome.SIZE]
+    term_ui_tree:    reserve u8[mtypes.Tree.SIZE]
+    term_ui_sheet:   reserve u8[mtypes.Stylesheet.SIZE]
+    term_ui_nodes:   reserve u8[mtypes.Node.SIZE * tchrome.TERM_UI_NODES]
+    term_ui_strings: reserve u8[tchrome.TERM_UI_STRINGS]
+    term_ui_rules:   reserve u8[mtypes.CssRule.SIZE * tchrome.TERM_UI_RULES]
+    term_ui_decls:   reserve u8[mtypes.StyleDecl.SIZE * tchrome.TERM_UI_DECLS]
+    term_ui_tracks:  reserve u8[mtypes.GridTrack.SIZE * tchrome.TERM_UI_TRACKS]
     pane_vmo:        reserve u64[core.MAX_PANES]
     pane_va:         reserve u64[core.MAX_PANES]
     pane_io:         reserve u64[core.MAX_PANES]
@@ -1879,6 +1915,13 @@ region text, exec, align=16
                     invoke window.set_title
                 end
 
+                // Sync Milotic UIML chrome (HeaderBar, TabBar, SearchBar) & viewport geometry
+                addr @a0, term_chrome
+                addr @a1, term_state
+                addr @t0, render_res
+                a2 = mem64[t0 + core.RenderResources.fonts]
+                invoke tchrome.sync
+
                 addr @t0, rstate
                 t1:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.fresh_pool]
                 if t1:32 ~= 0 then
@@ -1888,10 +1931,14 @@ region text, exec, align=16
                     a0 = 1
                     mem32[t0] = a0:32
                 else
-                    addr @a0, term_state
-                    invoke core.has_dirty
+                    addr @a0, term_chrome
+                    invoke tchrome.needs_chrome_repaint
                     if r0 == 0 then
-                        goto .done
+                        addr @a0, term_state
+                        invoke core.has_dirty
+                        if r0 == 0 then
+                            goto .done
+                        end
                     end
                 end
 
@@ -1904,13 +1951,17 @@ region text, exec, align=16
                     goto .done
                 end
 
+                addr @a0, term_chrome
+                invoke tchrome.needs_chrome_repaint
+                dmg_cnt := r0
                 addr @a0, term_state
                 invoke core.needs_full_repaint
+                dmg_cnt |= r0
                 addr @t0, rstate
                 t1:32 = mem32[t0 + RuntimeState.pool + rt.SurfacePool.fresh_pool]
-                t1 |= r0
+                dmg_cnt |= t1
                 addr @a0, rstate
-                if t1 ~= 0 then
+                if dmg_cnt ~= 0 then
                     invoke rt.pool_acquire_back_slot
                 else
                     invoke rt.pool_sync_back_slot
@@ -1928,16 +1979,36 @@ region text, exec, align=16
                 addr_stack @a0, frame.surf
                 invoke blit.surface_init
 
-                addr @a0, term_state
-                addr_stack @a1, frame.surf
-                addr @a2, render_res
-                addr @a3, damage_rects
-                invoke core.render_frame
-                r0 = sext32(r0)
-                if r0 <s 0 then
-                    goto .done
+                if dmg_cnt ~= 0 then
+                    // Full Milotic chrome + native VT500 viewport + Milotic overlays pass
+                    addr @a0, term_chrome
+                    addr_stack @a1, frame.surf
+                    addr @a2, render_res
+                    invoke tchrome.paint_chrome
+
+                    addr @a0, term_state
+                    addr_stack @a1, frame.surf
+                    addr @a2, render_res
+                    invoke core.render_viewport_full
+
+                    addr @a0, term_chrome
+                    addr_stack @a1, frame.surf
+                    addr @a2, render_res
+                    invoke tchrome.paint_overlays
+                    dmg_cnt = 0
+                else
+                    // Pure VT500 incremental 1-row damage fast path (0 Milotic overhead)
+                    addr @a0, term_state
+                    addr_stack @a1, frame.surf
+                    addr @a2, render_res
+                    addr @a3, damage_rects
+                    invoke core.render_frame
+                    r0 = sext32(r0)
+                    if r0 <s 0 then
+                        goto .done
+                    end
+                    dmg_cnt := r0
                 end
-                dmg_cnt := r0
 
                 addr @a0, rstate
                 a3:32 = mem32[a0 + RuntimeState.config_serial]
@@ -2535,11 +2606,22 @@ region text, exec, align=16
                         goto .done
                     end
                     invoke usys.u_clock_monotonic
-                    a2 := r0
-                    addr @a0, term_state
-                    a1 := bufp
-                    addr_stack @a3, frame.pout
-                    invoke core.on_pointer
+                    a3 := r0
+                    addr @a0, term_chrome
+                    addr @a1, term_state
+                    a2 := bufp
+                    addr @t0, render_res
+                    a4 = mem64[t0 + core.RenderResources.fonts]
+                    addr_stack @a5, frame.pout
+                    invoke tchrome.on_pointer
+                    if r0 == 0 then
+                        invoke usys.u_clock_monotonic
+                        a2 := r0
+                        addr @a0, term_state
+                        a1 := bufp
+                        addr_stack @a3, frame.pout
+                        invoke core.on_pointer
+                    end
 
                     addr_stack @t0, frame.pout
                     a0:32 = mem32[t0 + core.PointerOutcome.action]
@@ -2551,11 +2633,20 @@ region text, exec, align=16
                     if blen <u proto.KeyEvent.SIZE then
                         goto .done
                     end
-                    addr @a0, term_state
-                    a1 := bufp
-                    addr @a2, key_tx_buf
-                    addr_stack @a3, frame.pout
-                    invoke core.on_key
+                    addr @a0, term_chrome
+                    addr @a1, term_state
+                    a2 := bufp
+                    addr @t0, render_res
+                    a3 = mem64[t0 + core.RenderResources.fonts]
+                    addr_stack @a4, frame.pout
+                    invoke tchrome.on_key
+                    if r0 == 0 then
+                        addr @a0, term_state
+                        a1 := bufp
+                        addr @a2, key_tx_buf
+                        addr_stack @a3, frame.pout
+                        invoke core.on_key
+                    end
 
                     addr_stack @t0, frame.pout
                     a0:32 = mem32[t0 + core.PointerOutcome.action]
@@ -3129,6 +3220,48 @@ region text, exec, align=16
                 end
             end
 
+            // Initialize Milotic UIML + CSS main-window chrome (HeaderBar, TabBar, SearchBar)
+            addr @a0, term_ui_tree
+            addr @a1, term_ui_nodes
+            movi @a2, tchrome.TERM_UI_NODES
+            addr @a3, term_ui_strings
+            movi @a4, tchrome.TERM_UI_STRINGS
+            invoke milotic.init_tree
+
+            addr @a0, term_ui_sheet
+            addr @a1, term_ui_rules
+            movi @a2, tchrome.TERM_UI_RULES
+            addr @a3, term_ui_decls
+            movi @a4, tchrome.TERM_UI_DECLS
+            invoke milotic.init_stylesheet
+
+            addr @a0, term_ui_sheet
+            addr @a1, term_ui_tracks
+            movi @a2, tchrome.TERM_UI_TRACKS
+            invoke milotic.set_stylesheet_tracks
+
+            addr @a3, open_req
+            addr @t0, term_uiml_start
+            addr @t1, term_uiml_end
+            t1 -= t0
+            mem64[a3 + tchrome.TermChromeAssets.uiml_ptr] = t0
+            mem64[a3 + tchrome.TermChromeAssets.uiml_len] = t1
+            addr @t0, sys_css_start
+            addr @t1, sys_css_end
+            t1 -= t0
+            mem64[a3 + tchrome.TermChromeAssets.sys_css_ptr] = t0
+            mem64[a3 + tchrome.TermChromeAssets.sys_css_len] = t1
+            addr @t0, term_css_start
+            addr @t1, term_css_end
+            t1 -= t0
+            mem64[a3 + tchrome.TermChromeAssets.app_css_ptr] = t0
+            mem64[a3 + tchrome.TermChromeAssets.app_css_len] = t1
+
+            addr @a0, term_chrome
+            addr @a1, term_ui_tree
+            addr @a2, term_ui_sheet
+            invoke tchrome.init
+
             // Spawn Pane 0's real shell.exe immediately and handle optional launch `cd` arg
             invoke sync_pane_lifecycle
             invoke send_launch_cd
@@ -3400,5 +3533,14 @@ region text, exec, align=16
     emit gmenu.text
     emit rt.text
     emit ui.text
+    emit mtypes.text
+    emit msink.text
+    emit muiml.text
+    emit mcss.text
+    emit mlay.text
+    emit mprev.text
+    emit mren.text
+    emit milotic.text
     emit core.text
+    emit tchrome.text
 end

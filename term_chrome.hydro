@@ -1,0 +1,593 @@
+// user/apps/terminal/term_chrome.hydro — Milotic UIML + CSS Chrome Host for Terminal.app
+// Owns HeaderBar (traffic lights, title, actions), TabBar, and inline SearchBar via Milotic,
+// leaving the hot-path VT500 grid & split-pane engine strictly inside <box id="term-viewport">.
+
+import "std/gfx/blit.asm" as blit
+import "user/lib/gfx/color.asm" as color
+import "user/lib/gfx/font.asm" as font
+import "user/lib/emerald/protocol.asm" as proto
+import "src/l0_abi/dev_types.asm" as devt
+import "user/lib/milotic/types.hydro" as mtypes
+import "user/lib/milotic/milotic.hydro" as milotic
+import "user/apps/terminal/terminal_core.hydro" as core
+
+export const TERM_UI_NODES: u32   = 192
+export const TERM_UI_STRINGS: u32 = 16384
+export const TERM_UI_RULES: u32   = 640
+export const TERM_UI_DECLS: u32   = 2048
+export const TERM_UI_TRACKS: u32  = 64
+
+export struct TermChromeAssets
+    uiml_ptr:    *const u8
+    uiml_len:    u64
+    sys_css_ptr: *const u8
+    sys_css_len: u64
+    app_css_ptr: *const u8
+    app_css_len: u64
+end
+
+export struct TermChrome
+    tree:                 *mtypes.Tree
+    sheet:                *mtypes.Stylesheet
+    ready:                u32
+    id_title:             i32
+    id_tab_bar:           i32
+    id_btn_closed:        i32
+    id_search_bar:        i32
+    id_search_input:      i32
+    id_search_count:      i32
+    id_viewport:          i32
+    id_btn_new_tab:       i32
+    id_btn_split_h:       i32
+    id_btn_split_v:       i32
+    id_btn_find:          i32
+    id_btn_menu:          i32
+    id_btn_tab_add:       i32
+    id_btn_search_prev:   i32
+    id_btn_search_next:   i32
+    id_btn_search_close:  i32
+    tab_box:              [8]i32
+    tab_lbl:              [8]i32
+    tab_cls:              [8]i32
+    vp_y_px:              i32
+    vp_y_pt:              i32
+    last_log_w:           i32
+    last_log_h:           i32
+    last_scale_q16:       u32
+    last_theme:           u32
+    last_accent:          u32
+    last_focused:         u32
+    last_maximized:       u32
+    last_text_scale:      u8
+    last_wc_side:         u8
+    last_wc_order:        u8
+    last_reduce_motion:   u8
+    last_tab_bar_vis:     u32
+    last_tab_count:       u32
+    last_active_tab:      u32
+    last_show_badges:     u32
+    last_closed_count:    u32
+    last_search_open:     u32
+    last_search_matches:  u32
+    last_search_cur:      u32
+    last_title_len:       u32
+    last_title:           [48]u8
+    chrome_dirty:         u32
+end
+
+region text
+
+    function set_hidden(tree: *mtypes.Tree, node_id: i32, hidden: bool)
+        if node_id < 0 then return end
+        if hidden then
+            milotic.add_class(tree, node_id, "hidden", 6)
+        else
+            milotic.remove_class(tree, node_id, "hidden", 6)
+        end
+    end
+
+    function bytes_eq(a: *const u8, alen: u32, b: *const u8, blen: u32): bool
+        if alen ~= blen then return false end
+        local i: u32 = 0
+        while i < alen do
+            if a[i] ~= b[i] then return false end
+            i += 1
+        end
+        return true
+    end
+
+    function append_u32(buf: *u8, pos: u32, cap: u32, val: u32): u32
+        local tmp: [12]u8
+        local n: u32 = 0
+        local v: u32 = val
+        if v == 0 then
+            tmp[0] = 48
+            n = 1
+        else
+            while v > 0 and n < 12 do
+                local d: u32 = v % 10
+                tmp[n] = (48 + d) as u8
+                v = v / 10
+                n += 1
+            end
+        end
+        local p: u32 = pos
+        while n > 0 and p < cap do
+            n -= 1
+            buf[p] = tmp[n]
+            p += 1
+        end
+        return p
+    end
+
+    export function init(ch: *TermChrome, tree: *mtypes.Tree, sheet: *mtypes.Stylesheet, assets: *const TermChromeAssets): u32
+        ch.tree = tree
+        ch.sheet = sheet
+        ch.ready = 0
+        ch.vp_y_px = 0
+        ch.vp_y_pt = 0
+        ch.last_log_w = 0
+        ch.last_log_h = 0
+        ch.last_scale_q16 = 0
+        ch.last_theme = 0xFFFFFFFF
+        ch.last_accent = 0xFFFFFFFF
+        ch.last_focused = 0xFFFFFFFF
+        ch.last_maximized = 0xFFFFFFFF
+        ch.last_text_scale = 0xFF
+        ch.last_wc_side = 0xFF
+        ch.last_wc_order = 0xFF
+        ch.last_reduce_motion = 0xFF
+        ch.last_tab_bar_vis = 0xFFFFFFFF
+        ch.last_tab_count = 0xFFFFFFFF
+        ch.last_active_tab = 0xFFFFFFFF
+        ch.last_show_badges = 0xFFFFFFFF
+        ch.last_closed_count = 0xFFFFFFFF
+        ch.last_search_open = 0xFFFFFFFF
+        ch.last_search_matches = 0xFFFFFFFF
+        ch.last_search_cur = 0xFFFFFFFF
+        ch.last_title_len = 0
+        ch.chrome_dirty = 1
+
+        local diag: mtypes.Diagnostic
+        if milotic.load_uiml(tree, assets.uiml_ptr, assets.uiml_len, &diag) ~= 0 then
+            return 1
+        end
+        if milotic.load_css(sheet, assets.sys_css_ptr, assets.sys_css_len, &diag) ~= 0 then
+            return 2
+        end
+        if milotic.append_css(sheet, assets.app_css_ptr, assets.app_css_len, &diag) ~= 0 then
+            return 3
+        end
+
+        tree.host.resize_border_pt = 6
+        milotic.set_window_controls(tree, 0, 0, 1)
+
+        ch.id_title            = milotic.find_by_id(tree, "lbl-title", 9)
+        ch.id_tab_bar          = milotic.find_by_id(tree, "tab-bar", 7)
+        ch.id_btn_closed       = milotic.find_by_id(tree, "btn-closed-tabs", 15)
+        ch.id_search_bar       = milotic.find_by_id(tree, "search-bar", 10)
+        ch.id_search_input     = milotic.find_by_id(tree, "search-input", 12)
+        ch.id_search_count     = milotic.find_by_id(tree, "search-count", 12)
+        ch.id_viewport         = milotic.find_by_id(tree, "term-viewport", 13)
+        ch.id_btn_new_tab      = milotic.find_by_id(tree, "btn-new-tab", 11)
+        ch.id_btn_split_h      = milotic.find_by_id(tree, "btn-split-h", 11)
+        ch.id_btn_split_v      = milotic.find_by_id(tree, "btn-split-v", 11)
+        ch.id_btn_find         = milotic.find_by_id(tree, "btn-find", 8)
+        ch.id_btn_menu         = milotic.find_by_id(tree, "btn-menu", 8)
+        ch.id_btn_tab_add      = milotic.find_by_id(tree, "btn-tab-add", 11)
+        ch.id_btn_search_prev  = milotic.find_by_id(tree, "btn-search-prev", 15)
+        ch.id_btn_search_next  = milotic.find_by_id(tree, "btn-search-next", 15)
+        ch.id_btn_search_close = milotic.find_by_id(tree, "btn-search-close", 16)
+
+        local id_buf: [12]u8
+        local i: u32 = 0
+        while i < 8 do
+            local d: u8 = (48 + i) as u8
+            id_buf[0] = 116; id_buf[1] = 97; id_buf[2] = 98; id_buf[3] = 45; id_buf[4] = d // "tab-N"
+            ch.tab_box[i] = milotic.find_by_id(tree, &id_buf[0], 5)
+            id_buf[4] = 108; id_buf[5] = 98; id_buf[6] = 108; id_buf[7] = 45; id_buf[8] = d // "tab-lbl-N"
+            ch.tab_lbl[i] = milotic.find_by_id(tree, &id_buf[0], 9)
+            id_buf[4] = 99; id_buf[5] = 108; id_buf[6] = 115; id_buf[7] = 45; id_buf[8] = d // "tab-cls-N"
+            ch.tab_cls[i] = milotic.find_by_id(tree, &id_buf[0], 9)
+            i += 1
+        end
+
+        ch.ready = 1
+        return 0
+    end
+
+    export function sync(ch: *TermChrome, st: *core.State, fonts: *font.Service): u32
+        if ch.ready == 0 then return 0 end
+        local tree: *mtypes.Tree = ch.tree
+        local sheet: *const mtypes.Stylesheet = ch.sheet
+        local need_resolve: bool = false
+        local need_layout: bool = false
+
+        local eff_theme: u32 = color.THEME_LIGHT as u32
+        if core.chrome_effective_dark(st) ~= 0 then
+            eff_theme = color.THEME_DARK as u32
+        end
+
+        if eff_theme ~= ch.last_theme or st.accent ~= ch.last_accent then
+            ch.last_theme = eff_theme
+            ch.last_accent = st.accent
+            need_resolve = true
+        end
+        if st.focused ~= ch.last_focused then
+            ch.last_focused = st.focused
+            local bd: u32 = 1
+            if st.focused ~= 0 then bd = 0 end
+            milotic.set_backdrop(tree, bd)
+            need_resolve = true
+        end
+        if st.maximized ~= ch.last_maximized then
+            ch.last_maximized = st.maximized
+            milotic.set_maximized(tree, st.maximized)
+            need_resolve = true
+        end
+        if st.text_scale ~= ch.last_text_scale then
+            ch.last_text_scale = st.text_scale
+            milotic.set_text_scale(tree, st.text_scale as u32)
+            need_layout = true
+        end
+        if st.reduce_motion ~= ch.last_reduce_motion then
+            ch.last_reduce_motion = st.reduce_motion
+            milotic.set_reduce_motion(tree, st.reduce_motion as u32)
+        end
+        if st.win_ctrl_side ~= ch.last_wc_side or st.win_ctrl_order ~= ch.last_wc_order then
+            ch.last_wc_side = st.win_ctrl_side
+            ch.last_wc_order = st.win_ctrl_order
+            milotic.set_window_controls(tree, st.win_ctrl_side, st.win_ctrl_order, 1)
+            need_layout = true
+        end
+        if st.log_w ~= ch.last_log_w or st.log_h ~= ch.last_log_h or st.scale_q16 ~= ch.last_scale_q16 then
+            ch.last_log_w = st.log_w
+            ch.last_log_h = st.log_h
+            ch.last_scale_q16 = st.scale_q16
+            need_layout = true
+        end
+
+        // Sync HeaderBar title
+        if not bytes_eq(&st.title[0], st.title_len, &ch.last_title[0], ch.last_title_len) then
+            local k: u32 = 0
+            while k < st.title_len and k < 48 do
+                ch.last_title[k] = st.title[k]
+                k += 1
+            end
+            ch.last_title_len = k
+            if k > 0 then
+                milotic.set_text(tree, ch.id_title, &st.title[0], k as u64)
+            else
+                milotic.set_text(tree, ch.id_title, "Terminal", 8)
+            end
+            need_layout = true
+        end
+
+        // Sync TabBar visibility, closed-tabs button, and dynamic tab slots
+        local tb_vis: u32 = core.is_tab_bar_visible(st)
+        if tb_vis ~= ch.last_tab_bar_vis then
+            ch.last_tab_bar_vis = tb_vis
+            set_hidden(tree, ch.id_tab_bar, tb_vis == 0)
+            need_resolve = true
+            need_layout = true
+        end
+        if st.closed_tab_count ~= ch.last_closed_count then
+            ch.last_closed_count = st.closed_tab_count
+            set_hidden(tree, ch.id_btn_closed, st.closed_tab_count == 0)
+            need_resolve = true
+            need_layout = true
+        end
+
+        if st.tab_count ~= ch.last_tab_count or st.active_tab ~= ch.last_active_tab or (st.show_tab_badges as u32) ~= ch.last_show_badges or st.dirty_header ~= 0 then
+            ch.last_tab_count = st.tab_count
+            ch.last_active_tab = st.active_tab
+            ch.last_show_badges = st.show_tab_badges as u32
+            local ti: u32 = 0
+            local lbuf: [64]u8
+            while ti < 8 do
+                if ti < st.tab_count then
+                    set_hidden(tree, ch.tab_box[ti], false)
+                    if ti == st.active_tab then
+                        milotic.add_class(tree, ch.tab_box[ti], "active", 6)
+                    else
+                        milotic.remove_class(tree, ch.tab_box[ti], "active", 6)
+                    end
+                    local lp: u32 = 0
+                    if st.show_tab_badges ~= 0 then
+                        lbuf[0] = 40; lbuf[1] = (49 + ti) as u8; lbuf[2] = 41; lbuf[3] = 32
+                        lp = 4
+                    end
+                    local tlen: u32 = core.get_tab_label(st, ti, &lbuf[lp], 58 - lp)
+                    milotic.set_text(tree, ch.tab_lbl[ti], &lbuf[0], (lp + tlen) as u64)
+                    set_hidden(tree, ch.tab_cls[ti], st.tab_count <= 1)
+                else
+                    set_hidden(tree, ch.tab_box[ti], true)
+                end
+                ti += 1
+            end
+            need_resolve = true
+            need_layout = true
+        end
+
+        // Sync inline SearchBar visibility & match counter
+        if st.search_open ~= ch.last_search_open then
+            ch.last_search_open = st.search_open
+            set_hidden(tree, ch.id_search_bar, st.search_open == 0)
+            if st.search_open ~= 0 then
+                milotic.set_text(tree, ch.id_search_input, &st.search_query[0], st.search_len as u64)
+                milotic.set_focus(tree, ch.id_search_input)
+            else
+                milotic.clear_focus(tree)
+            end
+            need_resolve = true
+            need_layout = true
+        end
+        if st.search_open ~= 0 and (st.search_matches ~= ch.last_search_matches or st.search_cur_idx ~= ch.last_search_cur) then
+            ch.last_search_matches = st.search_matches
+            ch.last_search_cur = st.search_cur_idx
+            local cbuf: [24]u8
+            local cp: u32 = 0
+            if st.search_len == 0 then
+                milotic.set_text(tree, ch.id_search_count, "", 0)
+            elseif st.search_matches == 0 then
+                milotic.set_text(tree, ch.id_search_count, "No match", 8)
+            else
+                cp = append_u32(&cbuf[0], 0, 22, st.search_cur_idx + 1)
+                cbuf[cp] = 32; cbuf[cp + 1] = 111; cbuf[cp + 2] = 102; cbuf[cp + 3] = 32
+                cp += 4
+                cp = append_u32(&cbuf[0], cp, 22, st.search_matches)
+                milotic.set_text(tree, ch.id_search_count, &cbuf[0], cp as u64)
+            end
+            need_layout = true
+        end
+
+        if tree.need_resolve ~= 0 then need_resolve = true end
+        if tree.need_relayout ~= 0 then need_layout = true end
+
+        if need_resolve then
+            milotic.resolve(tree, sheet, eff_theme, st.accent)
+            need_layout = true
+        end
+        if need_layout and st.log_w > 0 and st.log_h > 0 then
+            local sc: u32 = st.scale_q16
+            if sc < 32768 then sc = 65536 end
+            milotic.layout(tree, st.log_w, st.log_h, sc, fonts)
+            local vp_px: mtypes.Rect
+            local vp_pt: mtypes.Rect
+            if milotic.node_rect_px(tree, ch.id_viewport, &vp_px) ~= 0 and milotic.node_rect_pt(tree, ch.id_viewport, &vp_pt) ~= 0 then
+                if vp_px.y ~= ch.vp_y_px or vp_pt.y ~= ch.vp_y_pt then
+                    ch.vp_y_px = vp_px.y
+                    ch.vp_y_pt = vp_pt.y
+                    core.set_viewport_top(st, vp_px.y, vp_pt.y, fonts)
+                end
+            end
+            ch.chrome_dirty = 1
+            return 1
+        end
+        return 0
+    end
+
+    export function on_pointer(ch: *TermChrome, st: *core.State, ev: *const proto.PointerEvent, now_ns: u64, fonts: *font.Service, out: *core.PointerOutcome): u32
+        if ch.ready == 0 then return 0 end
+        // Let modal unsafe-paste dialog or active hand-painted popovers (until 2b) handle pointer first
+        if st.paste_dialog_open ~= 0 or st.ctx_open ~= 0 or st.tab_ctx_open ~= 0 or st.menu_open ~= 0 or st.closed_menu_open ~= 0 then
+            return 0
+        end
+
+        local tree: *mtypes.Tree = ch.tree
+        local kind: u32 = ev.kind
+        local lx: i32 = ev.x_q8 >> 8
+        local ly: i32 = ev.y_q8 >> 8
+        out.action = core.ACTION_NONE
+        out.aux = 0
+
+        if kind == (proto.POINTER_LEAVE as u32) then
+            milotic.on_pointer_leave(tree)
+            if tree.dirty_count > 0 then
+                st.dirty_full = 1
+            end
+            return 0
+        end
+
+        // Check if pointer is inside Milotic chrome (above viewport) OR on a window resize edge OR active Milotic drag
+        local on_edge: bool = (st.maximized == 0) and (lx < 6 or lx >= (st.log_w - 6) or ly < 6 or ly >= (st.log_h - 6))
+        local in_chrome: bool = (ly < ch.vp_y_pt) or (milotic.has_visible_overlay(tree) ~= 0) or (tree.pressed_id >= 0) or (tree.drag_mode ~= 0)
+
+        if (not in_chrome) and (not on_edge) then
+            // Clicking inside VT500 viewport clears Milotic widget focus so keys never get trapped on chrome!
+            if kind == (proto.POINTER_DOWN as u32) then
+                milotic.clear_focus(tree)
+                if st.search_focused ~= 0 then
+                    st.search_focused = 0
+                end
+            end
+            // Still clear chrome hover when pointer leaves chrome into viewport
+            if tree.hovered_id >= 0 and tree.hovered_id ~= ch.id_viewport then
+                milotic.on_pointer_move(tree, lx, ly)
+                if tree.dirty_count > 0 then st.dirty_full = 1 end
+            end
+            return 0
+        end
+
+        // Let VT500 wheel scrolling pass through unless inside Milotic overlay
+        if kind == (proto.POINTER_SCROLL as u32) and milotic.has_visible_overlay(tree) == 0 then
+            return 0
+        end
+
+        local ev_k: u32 = mtypes.EVENT_NONE as u32
+        local now_ms: u64 = now_ns / 1000000
+        if kind == (proto.POINTER_MOVE as u32) or kind == (proto.POINTER_ENTER as u32) then
+            ev_k = milotic.on_pointer_move(tree, lx, ly)
+            st.desired_cursor = tree.active_cursor as u32
+            if tree.dirty_count > 0 then
+                st.dirty_full = 1
+                out.action = core.ACTION_REPAINT
+            end
+            return 1
+        elseif kind == (proto.POINTER_DOWN as u32) then
+            ev_k = milotic.on_pointer_button_at(tree, lx, ly, ev.button, 1, now_ms)
+        elseif kind == (proto.POINTER_UP as u32) then
+            ev_k = milotic.on_pointer_button_at(tree, lx, ly, ev.button, 0, now_ms)
+        end
+
+        st.desired_cursor = tree.active_cursor as u32
+        local nid: i32 = tree.last_event.node_id
+
+        if ev_k == (mtypes.EVENT_CLOSE_REQUESTED as u32) then
+            out.action = core.ACTION_CLOSE
+        elseif ev_k == (mtypes.EVENT_MINIMIZE_REQ as u32) then
+            out.action = core.ACTION_MINIMIZE
+        elseif ev_k == (mtypes.EVENT_TOGGLE_MAXIMIZE as u32) then
+            out.action = core.ACTION_TOGGLE_MAX
+        elseif ev_k == (mtypes.EVENT_BEGIN_MOVE as u32) then
+            out.action = core.ACTION_BEGIN_MOVE
+        elseif ev_k == (mtypes.EVENT_BEGIN_RESIZE as u32) then
+            out.action = core.ACTION_BEGIN_RESIZE
+            out.aux = tree.last_event.aux
+        elseif ev_k == (mtypes.EVENT_CONTEXT_MENU as u32) then
+            // Right-click on a tab opens tab context menu
+            local ti: u32 = 0
+            while ti < st.tab_count and ti < 8 do
+                if nid == ch.tab_box[ti] or nid == ch.tab_lbl[ti] then
+                    core.chrome_open_tab_ctx(st, ti, lx, ly, now_ns)
+                    out.action = core.ACTION_REPAINT
+                    return 1
+                end
+                ti += 1
+            end
+        elseif ev_k == (mtypes.EVENT_CLICK as u32) then
+            if nid == ch.id_btn_new_tab or nid == ch.id_btn_tab_add then
+                out.action = core.chrome_new_tab(st, fonts)
+                milotic.clear_focus(tree)
+            elseif nid == ch.id_btn_split_h then
+                out.action = core.chrome_split_pane(st, core.NODE_SPLIT_H as u32, fonts)
+                milotic.clear_focus(tree)
+            elseif nid == ch.id_btn_split_v then
+                out.action = core.chrome_split_pane(st, core.NODE_SPLIT_V as u32, fonts)
+                milotic.clear_focus(tree)
+            elseif nid == ch.id_btn_find then
+                core.chrome_toggle_find(st, fonts)
+                out.action = core.ACTION_REPAINT
+            elseif nid == ch.id_btn_menu then
+                core.chrome_toggle_menu(st, now_ns)
+                milotic.clear_focus(tree)
+                out.action = core.ACTION_REPAINT
+            elseif nid == ch.id_btn_closed then
+                core.chrome_toggle_closed_menu(st, now_ns)
+                milotic.clear_focus(tree)
+                out.action = core.ACTION_REPAINT
+            elseif nid == ch.id_btn_search_prev then
+                core.chrome_search_step(st, -1)
+                milotic.set_focus(tree, ch.id_search_input)
+                out.action = core.ACTION_REPAINT
+            elseif nid == ch.id_btn_search_next then
+                core.chrome_search_step(st, 1)
+                milotic.set_focus(tree, ch.id_search_input)
+                out.action = core.ACTION_REPAINT
+            elseif nid == ch.id_btn_search_close then
+                core.chrome_close_search(st, fonts)
+                milotic.clear_focus(tree)
+                out.action = core.ACTION_REPAINT
+            else
+                local ti: u32 = 0
+                while ti < st.tab_count and ti < 8 do
+                    if nid == ch.tab_cls[ti] then
+                        out.action = core.chrome_close_tab(st, ti, fonts)
+                        milotic.clear_focus(tree)
+                        return 1
+                    elseif nid == ch.tab_box[ti] or nid == ch.tab_lbl[ti] then
+                        core.chrome_select_tab(st, ti)
+                        milotic.clear_focus(tree)
+                        out.action = core.ACTION_REPAINT
+                        return 1
+                    end
+                    ti += 1
+                end
+            end
+        end
+
+        if tree.dirty_count > 0 then
+            st.dirty_full = 1
+            if out.action == core.ACTION_NONE then
+                out.action = core.ACTION_REPAINT
+            end
+        end
+        return 1
+    end
+
+    export function on_key(ch: *TermChrome, st: *core.State, ev: *const proto.KeyEvent, fonts: *font.Service, out: *core.PointerOutcome): u32
+        if ch.ready == 0 then return 0 end
+        local tree: *mtypes.Tree = ch.tree
+        if milotic.has_text_or_modal_focus(tree) == 0 then
+            return 0
+        end
+        local is_down: u32 = 0
+        if (ev.key_flags & ((devt.KEY_DOWN as u32) | (devt.KEY_REPEAT as u32))) ~= 0 then
+            is_down = 1
+        end
+        // Esc closes inline search bar cleanly and returns focus to VT500
+        if is_down ~= 0 and ev.hid_code == 41 and st.search_open ~= 0 and tree.focused_id == ch.id_search_input then
+            core.chrome_close_search(st, fonts)
+            milotic.clear_focus(tree)
+            out.action = core.ACTION_REPAINT
+            return 1
+        end
+        local ev_k: u32 = milotic.on_key(tree, ev.hid_code as u32, ev.utf32, ev.modifiers, is_down)
+        if ev_k == (mtypes.EVENT_INPUT as u32) and tree.last_event.node_id == ch.id_search_input then
+            local sn: *const mtypes.Node = mtypes.node_const(tree, ch.id_search_input)
+            core.chrome_set_search_query(st, mtypes.span_ptr(tree, &sn.text), sn.text.len as u32)
+            out.action = core.ACTION_REPAINT
+        elseif ev_k == (mtypes.EVENT_SUBMIT as u32) and tree.last_event.node_id == ch.id_search_input then
+            local dir: i32 = 1
+            if (ev.modifiers & (devt.MOD_SHIFT as u32)) ~= 0 then dir = -1 end
+            core.chrome_search_step(st, dir)
+            out.action = core.ACTION_REPAINT
+        end
+        if tree.dirty_count > 0 then
+            st.dirty_full = 1
+            if out.action == core.ACTION_NONE then
+                out.action = core.ACTION_REPAINT
+            end
+        end
+        return 1
+    end
+
+    export function needs_chrome_repaint(ch: *const TermChrome): u32
+        if ch.ready == 0 then return 0 end
+        if ch.chrome_dirty ~= 0 or ch.tree.dirty_count > 0 or milotic.has_visible_overlay(ch.tree) ~= 0 then
+            return 1
+        end
+        return 0
+    end
+
+    export function paint_chrome(ch: *TermChrome, surf_dst: *blit.BlitSurface, res: *const core.RenderResources)
+        if ch.ready == 0 then return end
+        local pctx: mtypes.PaintContext = {
+            surface = surf_dst,
+            fonts = res.fonts,
+            icons_pack = res.icons_pack,
+            icons_len = res.icons_len,
+            scratch = res.scratch,
+            scratch_len = res.scratch_len,
+            ..0,
+        }
+        milotic.paint_tree(ch.tree, &pctx)
+    end
+
+    export function paint_overlays(ch: *TermChrome, surf_dst: *blit.BlitSurface, res: *const core.RenderResources)
+        if ch.ready == 0 then return end
+        local pctx: mtypes.PaintContext = {
+            surface = surf_dst,
+            fonts = res.fonts,
+            icons_pack = res.icons_pack,
+            icons_len = res.icons_len,
+            scratch = res.scratch,
+            scratch_len = res.scratch_len,
+            ..0,
+        }
+        milotic.paint_overlays(ch.tree, &pctx)
+        mtypes.clear_dirty(ch.tree)
+        ch.chrome_dirty = 0
+    end
+
+end

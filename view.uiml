@@ -1,0 +1,35 @@
+<window id="term-window" title="Terminal" width="1024" height="700" min-width="400" min-height="260">
+    <header-bar id="term-header" class="compact">
+        <button id="btn-new-tab" slot="start" class="flat icon-btn" icon="tab-new-symbolic" tooltip="New Tab (Ctrl+Shift+T)"/>
+        <button id="btn-split-h" slot="start" class="flat icon-btn" icon="view-dual-symbolic" tooltip="Split Right (Ctrl+Shift+D)"/>
+        <button id="btn-split-v" slot="start" class="flat icon-btn" icon="view-continuous-symbolic" tooltip="Split Down (Ctrl+Shift+E)"/>
+        <label id="lbl-title" slot="center">Terminal</label>
+        <button id="btn-find" slot="end" class="flat icon-btn" icon="edit-find-symbolic" tooltip="Find (Ctrl+Shift+F)"/>
+        <button id="btn-menu" slot="end" class="flat icon-btn" icon="open-menu-symbolic" tooltip="Terminal Menu"/>
+    </header-bar>
+
+    <box id="tab-bar" class="tab-bar hidden">
+        <button id="btn-tab-add" class="flat tab-icon-btn" icon="list-add-symbolic" tooltip="New Tab (Ctrl+Shift+T)"/>
+        <box id="tab-list" class="tab-list">
+            <box id="tab-0" class="tab active"><label id="tab-lbl-0" class="tab-label">Shell</label><button id="tab-cls-0" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-1" class="tab hidden"><label id="tab-lbl-1" class="tab-label">Shell</label><button id="tab-cls-1" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-2" class="tab hidden"><label id="tab-lbl-2" class="tab-label">Shell</label><button id="tab-cls-2" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-3" class="tab hidden"><label id="tab-lbl-3" class="tab-label">Shell</label><button id="tab-cls-3" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-4" class="tab hidden"><label id="tab-lbl-4" class="tab-label">Shell</label><button id="tab-cls-4" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-5" class="tab hidden"><label id="tab-lbl-5" class="tab-label">Shell</label><button id="tab-cls-5" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-6" class="tab hidden"><label id="tab-lbl-6" class="tab-label">Shell</label><button id="tab-cls-6" class="flat tab-close" icon="window-close-symbolic"/></box>
+            <box id="tab-7" class="tab hidden"><label id="tab-lbl-7" class="tab-label">Shell</label><button id="tab-cls-7" class="flat tab-close" icon="window-close-symbolic"/></box>
+        </box>
+        <button id="btn-closed-tabs" class="flat tab-icon-btn hidden" icon="document-open-recent-symbolic" tooltip="Recently Closed Tabs"/>
+    </box>
+
+    <box id="search-bar" class="search-bar hidden">
+        <search-field id="search-input" class="search-entry" placeholder="Find in terminal…"/>
+        <label id="search-count" class="caption search-count"/>
+        <button id="btn-search-prev" class="flat icon-btn" icon="go-up-symbolic" tooltip="Previous Match (Shift+Enter)"/>
+        <button id="btn-search-next" class="flat icon-btn" icon="go-down-symbolic" tooltip="Next Match (Enter)"/>
+        <button id="btn-search-close" class="flat icon-btn" icon="window-close-symbolic" tooltip="Close Find (Esc)"/>
+    </box>
+
+    <box id="term-viewport" class="term-viewport"/>
+</window>

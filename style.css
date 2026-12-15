@@ -1,0 +1,79 @@
+/* Terminal.app Milotic Chrome Stylesheet (Pantheon x Aqua via system.css) */
+
+.hidden {
+    display: none;
+}
+
+.tab-list {
+    display: flex;
+    direction: row;
+    align: center;
+    grow: 1;
+    gap: 3pt;
+    overflow: clip;
+}
+
+.tab {
+    grow: 1;
+    min-width: 72pt;
+    padding: 0pt 6pt 0pt 10pt;
+    justify: between;
+}
+
+.tab-label {
+    grow: 1;
+    font-size: 12pt;
+    text-overflow: ellipsis;
+}
+
+.tab-close {
+    width: 18pt;
+    height: 18pt;
+    min-width: 18pt;
+    min-height: 18pt;
+    padding: 0pt;
+    border-radius: 4pt;
+    opacity: 0.7;
+}
+
+.tab-close:hover {
+    opacity: 1.0;
+}
+
+.tab-icon-btn {
+    width: 26pt;
+    height: 26pt;
+    min-width: 26pt;
+    min-height: 26pt;
+    padding: 0pt;
+    border-radius: 5pt;
+}
+
+.search-bar {
+    display: flex;
+    direction: row;
+    align: center;
+    min-height: 38pt;
+    padding: 4pt 10pt;
+    gap: 6pt;
+    background: @sidebar-bg;
+    border-bottom: 1pt @border-subtle;
+}
+
+.search-entry {
+    grow: 1;
+    min-width: 140pt;
+}
+
+.search-count {
+    min-width: 56pt;
+    text-align: end;
+}
+
+.term-viewport {
+    display: flex;
+    direction: column;
+    grow: 1;
+    background: transparent;
+    cursor: text;
+}

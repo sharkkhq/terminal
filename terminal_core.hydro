@@ -478,6 +478,8 @@ export struct State
     tabbar_h_px:         i32
     search_h_px:         i32
     pane_hdr_h_px:       i32
+    vp_top_px:           i32
+    vp_top_pt:           i32
     pad_x_px:            i32
     pad_y_px:            i32
     cell_w_px:           i32
@@ -1852,6 +1854,8 @@ region text
         st.tabbar_h_px = TABBAR_HEIGHT_PT
         st.search_h_px = SEARCH_HEIGHT_PT
         st.pane_hdr_h_px = PANE_HDR_HEIGHT_PT
+        st.vp_top_px = 0
+        st.vp_top_pt = 0
         st.pad_x_px = PAD_X_PT
         st.pad_y_px = PAD_Y_PT
         st.cell_w_px = 8
@@ -2045,6 +2049,7 @@ region text
     end
 
     function viewport_top_px(st: *const State): i32
+        if st.vp_top_px > 0 then return st.vp_top_px end
         local top: i32 = st.header_h_px + tabbar_h_px(st)
         if st.search_open ~= 0 then
             top += st.search_h_px
@@ -2053,11 +2058,158 @@ region text
     end
 
     function viewport_top_pt(st: *const State): i32
+        if st.vp_top_pt > 0 then return st.vp_top_pt end
         local top: i32 = HEADER_HEIGHT_PT + tabbar_h_pt(st)
         if st.search_open ~= 0 then
             top += SEARCH_HEIGHT_PT
         end
         return top
+    end
+
+    // ---- Milotic Chrome Bridge Exports ----
+
+    export function set_viewport_top(st: *State, top_px: i32, top_pt: i32, fonts: *font.Service)
+        if top_px < 0 then top_px = 0 end
+        if top_pt < 0 then top_pt = 0 end
+        st.vp_top_px = top_px
+        st.vp_top_pt = top_pt
+        recalc_metrics(st, fonts)
+    end
+
+    export function is_tab_bar_visible(st: *const State): u32
+        if tab_bar_visible(st) then return 1 end
+        return 0
+    end
+
+    export function chrome_effective_dark(st: *const State): u32
+        local scm: SchemeColors
+        resolve_scheme(st, &scm)
+        if scm.is_light ~= 0 then return 0 end
+        return 1
+    end
+
+    export function get_tab_label(st: *const State, idx: u32, out_buf: *u8, cap: u32): u32
+        if idx >= st.tab_count or cap == 0 then return 0 end
+        local t: *const TabEntry = &st.tabs[idx]
+        local n: u32 = t.title_len
+        if n == 0 then
+            if cap >= 5 then
+                out_buf[0] = 83; out_buf[1] = 104; out_buf[2] = 101; out_buf[3] = 108; out_buf[4] = 108
+                return 5
+            end
+            return 0
+        end
+        if n > cap then n = cap end
+        local i: u32 = 0
+        while i < n do
+            out_buf[i] = t.title[i]
+            i += 1
+        end
+        return n
+    end
+
+    export function chrome_new_tab(st: *State, fonts: *font.Service): u32
+        local act: u32 = open_new_tab(st)
+        recalc_metrics(st, fonts)
+        return act
+    end
+
+    export function chrome_split_pane(st: *State, split_kind: u32, fonts: *font.Service): u32
+        local act: u32 = split_active_pane(st, split_kind as u8)
+        recalc_metrics(st, fonts)
+        return act
+    end
+
+    export function chrome_toggle_find(st: *State, fonts: *font.Service)
+        if st.search_open ~= 0 then
+            st.search_open = 0
+            st.search_focused = 0
+        else
+            st.search_open = 1
+            st.search_focused = 1
+            run_search(st, 0)
+        end
+        recalc_metrics(st, fonts)
+    end
+
+    export function chrome_close_search(st: *State, fonts: *font.Service)
+        if st.search_open ~= 0 then
+            st.search_open = 0
+            st.search_focused = 0
+            recalc_metrics(st, fonts)
+        end
+    end
+
+    export function chrome_set_search_query(st: *State, ptr: *const u8, len: u32)
+        local n: u32 = len
+        if n > 44 then n = 44 end
+        local i: u32 = 0
+        while i < n do
+            st.search_query[i] = ptr[i]
+            i += 1
+        end
+        st.search_query[n] = 0
+        st.search_len = n
+        st.search_cur_line = -1
+        st.search_cur_col = -1
+        run_search(st, 0)
+    end
+
+    export function chrome_search_step(st: *State, dir: i32)
+        run_search(st, dir)
+    end
+
+    export function chrome_toggle_menu(st: *State, now_ns: u64)
+        local was: u32 = st.menu_open
+        dismiss_all_popovers(st, now_ns)
+        if was == 0 then
+            st.menu_open = 1
+            st.menu_hover = -1
+            fade_set(&st.menu_fade, true, 100, now_ns, st.reduce_motion as u32)
+        end
+        st.dirty_full = 1
+    end
+
+    export function chrome_toggle_closed_menu(st: *State, now_ns: u64)
+        local was: u8 = st.closed_menu_open
+        dismiss_all_popovers(st, now_ns)
+        if was == 0 and st.closed_tab_count > 0 then
+            st.closed_menu_open = 1
+            st.closed_menu_hover = -1
+            fade_set(&st.closed_menu_fade, true, 100, now_ns, st.reduce_motion as u32)
+        end
+        st.dirty_full = 1
+    end
+
+    export function chrome_select_tab(st: *State, idx: u32)
+        if idx < st.tab_count and idx ~= st.active_tab then
+            st.active_tab = idx
+            local ap_id: u32 = active_pane_idx(st)
+            st.cols = st.panes[ap_id].cols
+            st.rows = st.panes[ap_id].rows
+            sync_window_title(st)
+            st.dirty_full = 1
+            st.dirty_header = 1
+        end
+    end
+
+    export function chrome_close_tab(st: *State, idx: u32, fonts: *font.Service): u32
+        local act: u32 = close_tab_index(st, idx)
+        recalc_metrics(st, fonts)
+        return act
+    end
+
+    export function chrome_open_tab_ctx(st: *State, idx: u32, x_pt: i32, y_pt: i32, now_ns: u64)
+        dismiss_all_popovers(st, now_ns)
+        if idx < st.tab_count then
+            st.tab_ctx_open = 1
+            st.tab_ctx_target = idx as u8
+            st.tab_ctx_x = x_pt
+            st.tab_ctx_y = y_pt
+            st.tab_ctx_hover = -1
+            fade_set(&st.tab_ctx_fade, true, 100, now_ns, st.reduce_motion as u32)
+            st.dirty_full = 1
+        end
     end
 
     function dismiss_all_popovers(st: *State, now_ns: u64)
@@ -6091,766 +6243,6 @@ region text
         surf.draw_rounded_box(surf_dst, &pill)
     end
 
-    function draw_traffic_light(st: *const State, surf_dst: *blit.BlitSurface, x_pt: i32, btn_id: u8, light: bool)
-        local sc: u32 = st.scale_q16
-        local dot_sz: i32 = math.scale_q16_min1(12, sc)
-        local x: i32 = math.scale_q16(x_pt, sc)
-        local y: i32 = (st.header_h_px - dot_sz) >> 1
-        local lit: bool = (st.focused ~= 0 or st.chrome_cluster_hover ~= 0)
-        local pressed: bool = (st.chrome_press == btn_id and st.chrome_inside ~= 0)
-
-        local fill_col: u32 = 0xFF484A50
-        local rim_col: u32 = 0xFF383A40
-        local glyph_col: u32 = 0
-        if not lit then
-            if light then
-                fill_col = 0xFFD4D4D6
-                rim_col = 0xFFBEBFC2
-            end
-        else
-            if btn_id == CHROME_CLOSE then
-                glyph_col = 0xDA4D0000
-                if pressed then
-                    fill_col = 0xFFBF4741
-                    rim_col = 0xFF9E3631
-                else
-                    fill_col = 0xFFFF5F57
-                    if light then rim_col = 0xFFE0443E else rim_col = 0xFFD1433C end
-                end
-            elseif btn_id == CHROME_MINIMIZE then
-                glyph_col = 0xDA5C3D00
-                if pressed then
-                    fill_col = 0xFFBF8D22
-                    rim_col = 0xFF9E7219
-                else
-                    fill_col = 0xFFFEBC2E
-                    if light then rim_col = 0xFFDEA123 else rim_col = 0xFFC9901E end
-                end
-            else
-                glyph_col = 0xDA004D0D
-                if pressed then
-                    fill_col = 0xFF1E9630
-                    rim_col = 0xFF157A23
-                else
-                    fill_col = 0xFF28C840
-                    if light then rim_col = 0xFF1AAB29 else rim_col = 0xFF189A26 end
-                end
-            end
-        end
-
-        local dot: surf.RoundedBoxSpec = {
-            x = x, y = y, width = dot_sz, height = dot_sz,
-            radius_px = dot_sz >> 1,
-            _pad = 0,
-            fill_top = fill_col,
-            fill_bottom = fill_col,
-            border_color = rim_col,
-            highlight_color = 0,
-        }
-        surf.draw_bordered_box(surf_dst, &dot)
-
-        if st.chrome_cluster_hover == 0 or glyph_col == 0 then
-            return
-        end
-
-        local gkind: u32 = surf.TRAFFIC_GLYPH_MAXIMIZE
-        if btn_id == CHROME_CLOSE then
-            gkind = surf.TRAFFIC_GLYPH_CLOSE
-        elseif btn_id == CHROME_MINIMIZE then
-            gkind = surf.TRAFFIC_GLYPH_MINIMIZE
-        elseif st.maximized ~= 0 then
-            gkind = surf.TRAFFIC_GLYPH_RESTORE
-        end
-        surf.draw_traffic_light_glyph(surf_dst, x, y, dot_sz, gkind, glyph_col)
-    end
-
-    function paint_header(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
-        local sc: u32 = st.scale_q16
-        local hh: i32 = st.header_h_px
-        local nw: i32 = st.native_w
-        local light: bool = (scm.is_light ~= 0)
-
-        local box: surf.RoundedBoxSpec = {
-            width = nw, height = hh,
-            fill_top = scm.hb_top, fill_bottom = scm.hb_bot,
-            highlight_color = scm.hb_hi,
-            ..0,
-        }
-        surf.draw_bordered_box(surf_dst, &box)
-
-        local border_h: i32 = math.scale_q16_min1(1, sc)
-        if hh > border_h then
-            fill_linear_rect(surf_dst, 0, hh - border_h, nw, border_h, scm.hb_border)
-        end
-
-        local hg: HeaderGeom
-        header_geom(st, &hg)
-
-        local btn_sz: i32 = math.scale_q16_min1(24, sc)
-        local btn_y: i32 = (hh - btn_sz) >> 1
-        local icon_sz: i32 = math.scale_q16_min1(16, sc)
-
-        // 1. Traffic-light window controls (Close, Minimize, Maximize)
-        draw_traffic_light(st, surf_dst, hg.close_x, CHROME_CLOSE, light)
-        draw_traffic_light(st, surf_dst, hg.min_x, CHROME_MINIMIZE, light)
-        draw_traffic_light(st, surf_dst, hg.max_x, CHROME_MAXIMIZE, light)
-
-        // 2. Settings Popover button (open-menu-symbolic)
-        local gx: i32 = math.scale_q16(hg.menu_x, sc)
-        if st.menu_open ~= 0 or st.chrome_hover == CHROME_MENU or (st.chrome_press == CHROME_MENU and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, gx, btn_y, btn_sz, st.menu_open ~= 0 or (st.chrome_press == CHROME_MENU and st.chrome_inside ~= 0), light)
-        end
-        local gib: IconBox
-        gib.x = gx + ((btn_sz - icon_sz) >> 1)
-        gib.y = btn_y + ((btn_sz - icon_sz) >> 1)
-        gib.size = icon_sz
-        gib.tint = scm.hb_fg
-        if not draw_icon(surf_dst, res, "open-menu-symbolic", 18, &gib) then
-            local bar_w: i32 = math.scale_q16_min1(12, sc)
-            local bar_h: i32 = math.scale_q16_min1(1, sc)
-            local bx: i32 = gx + ((btn_sz - bar_w) >> 1)
-            local by0: i32 = btn_y + math.scale_q16(8, sc)
-            local step: i32 = math.scale_q16_min1(4, sc)
-            blit.fill_rect(surf_dst, bx, by0, bar_w, bar_h, scm.hb_fg)
-            blit.fill_rect(surf_dst, bx, by0 + step, bar_w, bar_h, scm.hb_fg)
-            blit.fill_rect(surf_dst, bx, by0 + step * 2, bar_w, bar_h, scm.hb_fg)
-        end
-
-        // 3. Find Toggle button (edit-find-symbolic)
-        local fx: i32 = math.scale_q16(hg.find_x, sc)
-        if st.search_open ~= 0 or st.chrome_hover == CHROME_FIND or (st.chrome_press == CHROME_FIND and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, fx, btn_y, btn_sz, st.search_open ~= 0 or (st.chrome_press == CHROME_FIND and st.chrome_inside ~= 0), light)
-        end
-        local fib: IconBox
-        fib.x = fx + ((btn_sz - icon_sz) >> 1)
-        fib.y = btn_y + ((btn_sz - icon_sz) >> 1)
-        fib.size = icon_sz
-        fib.tint = scm.hb_fg
-        if not draw_icon(surf_dst, res, "edit-find-symbolic", 18, &fib) then
-            local ls_f: LabelSpec
-            ls_f.face = font.FACE_SANS_SEMIBOLD as u32
-            ls_f.ppem_q6 = chrome_ppem(st, 12)
-            ls_f.x = fx
-            ls_f.y = btn_y
-            ls_f.w = btn_sz
-            ls_f.h = btn_sz
-            ls_f.fg = scm.hb_fg
-            ls_f.align = 1
-            draw_label(surf_dst, res, &ls_f, "?", 1)
-        end
-
-        // 3b. Split Down button (CHROME_SPLIT_V) — crisp drawn horizontal-split glyph
-        local svx: i32 = math.scale_q16(hg.split_v_x, sc)
-        if st.chrome_hover == CHROME_SPLIT_V or (st.chrome_press == CHROME_SPLIT_V and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, svx, btn_y, btn_sz, st.chrome_press == CHROME_SPLIT_V and st.chrome_inside ~= 0, light)
-        end
-        local gw: i32 = math.scale_q16_min1(14, sc)
-        local gh: i32 = math.scale_q16_min1(12, sc)
-        local gstroke: i32 = math.scale_q16_min1(1, sc)
-        local sv_gx: i32 = svx + ((btn_sz - gw) >> 1)
-        local sv_gy: i32 = btn_y + ((btn_sz - gh) >> 1)
-        local gbox_v: surf.RoundedBoxSpec = {
-            x = sv_gx, y = sv_gy, width = gw, height = gh,
-            radius_px = math.scale_q16_min1(2, sc),
-            fill_top = 0, fill_bottom = 0, border_color = scm.hb_fg, highlight_color = 0,
-            ..0,
-        }
-        surf.draw_bordered_box(surf_dst, &gbox_v)
-        blit.fill_rect(surf_dst, sv_gx + gstroke, sv_gy + (gh >> 1), gw - gstroke * 2, gstroke, scm.hb_fg)
-
-        // 3c. Split Right button (CHROME_SPLIT_H) — crisp drawn vertical-split glyph
-        local shx: i32 = math.scale_q16(hg.split_h_x, sc)
-        if st.chrome_hover == CHROME_SPLIT_H or (st.chrome_press == CHROME_SPLIT_H and st.chrome_inside ~= 0) then
-            draw_circle_btn_bg(surf_dst, shx, btn_y, btn_sz, st.chrome_press == CHROME_SPLIT_H and st.chrome_inside ~= 0, light)
-        end
-        local sh_gx: i32 = shx + ((btn_sz - gw) >> 1)
-        local sh_gy: i32 = btn_y + ((btn_sz - gh) >> 1)
-        local gbox_h: surf.RoundedBoxSpec = {
-            x = sh_gx, y = sh_gy, width = gw, height = gh,
-            radius_px = math.scale_q16_min1(2, sc),
-            fill_top = 0, fill_bottom = 0, border_color = scm.hb_fg, highlight_color = 0,
-            ..0,
-        }
-        surf.draw_bordered_box(surf_dst, &gbox_h)
-        blit.fill_rect(surf_dst, sh_gx + (gw >> 1), sh_gy + gstroke, gstroke, gh - gstroke * 2, scm.hb_fg)
-
-        // 4. Conditional HeaderBar `+` New Tab button (ONLY when TabBar is auto-hidden on 1 tab!)
-        if not tab_bar_visible(st) then
-            local nx: i32 = math.scale_q16(hg.new_tab_x, sc)
-            if st.chrome_hover == CHROME_HDR_NEW_TAB or (st.chrome_press == CHROME_HDR_NEW_TAB and st.chrome_inside ~= 0) then
-                draw_circle_btn_bg(surf_dst, nx, btn_y, btn_sz, st.chrome_press == CHROME_HDR_NEW_TAB and st.chrome_inside ~= 0, light)
-            end
-            local nib: IconBox
-            nib.x = nx + ((btn_sz - icon_sz) >> 1)
-            nib.y = btn_y + ((btn_sz - icon_sz) >> 1)
-            nib.size = icon_sz
-            nib.tint = scm.hb_fg
-            if not draw_icon(surf_dst, res, "list-add-symbolic", 17, &nib) then
-                if not draw_icon(surf_dst, res, "tab-new-symbolic", 16, &nib) then
-                    local ls_p: LabelSpec
-                    ls_p.face = font.FACE_SANS_SEMIBOLD as u32
-                    ls_p.ppem_q6 = chrome_ppem(st, 15)
-                    ls_p.x = nx
-                    ls_p.y = btn_y
-                    ls_p.w = btn_sz
-                    ls_p.h = btn_sz
-                    ls_p.fg = scm.hb_fg
-                    ls_p.align = 1
-                    draw_label(surf_dst, res, &ls_p, "+", 1)
-                end
-            end
-        end
-
-        // 5. Strictly Centered Bold Title (OSC / "Terminal")
-        if (res.fonts as u64) ~= 0 and st.title_len > 0 then
-            local min_x: i32 = math.scale_q16(hg.title_x0, sc)
-            local right_limit: i32 = math.scale_q16(hg.title_x1, sc)
-            if right_limit > min_x then
-                local ppem_t: u32 = chrome_ppem(st, 13)
-                local dp_m: font.DrawParams
-                dp_m.face = font.FACE_SANS_SEMIBOLD as u32
-                dp_m.ppem_q6 = ppem_t
-                dp_m.x_q6 = 0
-                dp_m.base_y = 0
-                dp_m.fg_argb = scm.hb_fg
-                dp_m.flags = 0
-                dp_m.cell_w = 0
-                dp_m._pad = 0
-                local tw_q6: i32 = font.measure_text(res.fonts, &dp_m, &st.title[0], st.title_len as u64)
-                local tw: i32 = (tw_q6 + 63) >> 6
-                local ideal_x: i32 = (nw - tw) >> 1
-                if ideal_x < min_x then ideal_x = min_x end
-                if ideal_x + tw > right_limit then ideal_x = right_limit - tw end
-                if ideal_x < min_x then ideal_x = min_x end
-
-                blit.set_clip(surf_dst, min_x, 0, right_limit, hh)
-                local ls_t: LabelSpec
-                ls_t.face = font.FACE_SANS_SEMIBOLD as u32
-                ls_t.ppem_q6 = ppem_t
-                ls_t.x = ideal_x
-                ls_t.y = 0
-                ls_t.w = right_limit - ideal_x
-                ls_t.h = hh
-                ls_t.fg = scm.hb_fg
-                ls_t.align = 0
-                draw_label(surf_dst, res, &ls_t, &st.title[0], st.title_len as u64)
-                blit.set_clip(surf_dst, 0, 0, nw, st.native_h)
-            end
-        end
-    end
-
-    function paint_tab_bar(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
-        if not tab_bar_visible(st) then return end
-        local sc: u32 = st.scale_q16
-        local ty0: i32 = st.header_h_px
-        local th_bar: i32 = st.tabbar_h_px
-        local nw: i32 = st.native_w
-        local light: bool = (scm.is_light ~= 0)
-        local border_h: i32 = math.scale_q16_min1(1, sc)
-
-        // Recessed TabBar track + 1 px bottom hairline
-        blit.fill_rect(surf_dst, 0, ty0, nw, th_bar, scm.tb_track)
-        if th_bar > border_h then
-            fill_linear_rect(surf_dst, 0, ty0 + th_bar - border_h, nw, border_h, scm.tb_border)
-        end
-
-        local btn_w: i32 = math.scale_q16_min1(34, sc)
-        local ico_sz: i32 = math.scale_q16_min1(16, sc)
-
-        // 1. Flush-left `+` New Tab button (CHROME_TAB_ADD)
-        if st.chrome_hover == CHROME_TAB_ADD or (st.chrome_press == CHROME_TAB_ADD and st.chrome_inside ~= 0) then
-            local pbox: surf.RoundedBoxSpec
-            pbox.x = math.scale_q16(4, sc)
-            pbox.y = ty0 + math.scale_q16(4, sc)
-            pbox.width = btn_w - math.scale_q16(8, sc)
-            pbox.height = th_bar - math.scale_q16(8, sc)
-            pbox.radius_px = math.scale_q16_min1(4, sc)
-            pbox._pad = 0
-            local hcol: u32 = scm.tab_hov_bg
-            if st.chrome_press == CHROME_TAB_ADD and st.chrome_inside ~= 0 then
-                hcol = scm.tab_act_tint
-            end
-            pbox.fill_top = hcol
-            pbox.fill_bottom = hcol
-            pbox.border_color = 0
-            pbox.highlight_color = 0
-            surf.draw_rounded_box(surf_dst, &pbox)
-        end
-        local aib: IconBox
-        aib.x = (btn_w - ico_sz) >> 1
-        aib.y = ty0 + ((th_bar - ico_sz) >> 1)
-        aib.size = ico_sz
-        aib.tint = scm.hb_fg
-        if not draw_icon(surf_dst, res, "tab-new-symbolic", 16, &aib) then
-            if not draw_icon(surf_dst, res, "list-add-symbolic", 17, &aib) then
-                local ls_a: LabelSpec
-                ls_a.face = font.FACE_SANS_SEMIBOLD as u32
-                ls_a.ppem_q6 = chrome_ppem(st, 15)
-                ls_a.x = 0
-                ls_a.y = ty0
-                ls_a.w = btn_w
-                ls_a.h = th_bar
-                ls_a.fg = scm.hb_fg
-                ls_a.align = 1
-                draw_label(surf_dst, res, &ls_a, "+", 1)
-            end
-        end
-
-        // 2. Flush-right Closed Tabs MRU button (CHROME_CLOSED_TABS)
-        local rx: i32 = nw - btn_w
-        local has_closed: bool = (st.closed_tab_count > 0)
-        if has_closed and (st.closed_menu_open ~= 0 or st.chrome_hover == CHROME_CLOSED_TABS or (st.chrome_press == CHROME_CLOSED_TABS and st.chrome_inside ~= 0)) then
-            local cbox: surf.RoundedBoxSpec
-            cbox.x = rx + math.scale_q16(4, sc)
-            cbox.y = ty0 + math.scale_q16(4, sc)
-            cbox.width = btn_w - math.scale_q16(8, sc)
-            cbox.height = th_bar - math.scale_q16(8, sc)
-            cbox.radius_px = math.scale_q16_min1(4, sc)
-            cbox._pad = 0
-            local rcol: u32 = scm.tab_hov_bg
-            if st.closed_menu_open ~= 0 or (st.chrome_press == CHROME_CLOSED_TABS and st.chrome_inside ~= 0) then
-                rcol = scm.tab_act_tint
-            end
-            cbox.fill_top = rcol
-            cbox.fill_bottom = rcol
-            cbox.border_color = 0
-            cbox.highlight_color = 0
-            surf.draw_rounded_box(surf_dst, &cbox)
-        end
-        local rib: IconBox
-        rib.x = rx + ((btn_w - ico_sz) >> 1)
-        rib.y = ty0 + ((th_bar - ico_sz) >> 1)
-        rib.size = ico_sz
-        if has_closed then
-            rib.tint = scm.hb_fg
-        else
-            if light then rib.tint = 0x59333333 else rib.tint = 0x59FFFFFF end
-        end
-        if not draw_icon(surf_dst, res, "document-open-recent-symbolic", 29, &rib) then
-            if not draw_icon(surf_dst, res, "view-refresh-symbolic", 21, &rib) then
-                local ls_r: LabelSpec
-                ls_r.face = font.FACE_SANS_SEMIBOLD as u32
-                ls_r.ppem_q6 = chrome_ppem(st, 12)
-                ls_r.x = rx
-                ls_r.y = ty0
-                ls_r.w = btn_w
-                ls_r.h = th_bar
-                ls_r.fg = rib.tint
-                ls_r.align = 1
-                draw_label(surf_dst, res, &ls_r, "R", 1)
-            end
-        end
-
-        // 3. Compact non-expanding tabs with seamless Pantheon active tab merge & leading close `x`
-        local x0_pt: i32 = 0
-        local tw_pt: i32 = 0
-        tab_bar_geom(st, &x0_pt, &tw_pt)
-
-        local i: u32 = 0
-        while i < st.tab_count do
-            local tx: i32 = math.scale_q16(x0_pt + ((i as i32) * tw_pt), sc)
-            local tw: i32 = math.scale_q16_min1(tw_pt, sc)
-            local is_act: bool = (i == st.active_tab)
-            local is_hov: bool = (st.chrome_hover == CHROME_TAB_BASE + (i as u8) or st.chrome_hover == CHROME_TAB_CLOSE + (i as u8))
-            local close_hov: bool = (st.chrome_hover == CHROME_TAB_CLOSE + (i as u8))
-
-            if is_act then
-                // Seamless merge into terminal canvas (fills full th_bar including bottom hairline)
-                if light then
-                    blit.set_clip(surf_dst, tx - math.scale_q16_min1(4, sc), ty0, tx + tw + math.scale_q16_min1(4, sc), ty0 + th_bar - border_h)
-                    local tsh: effects.ShadowSpec = {
-                        x = tx, y = ty0, width = tw, height = th_bar,
-                        corner_radius = 0, offset_y = 0,
-                        spread = math.scale_q16_min1(4, sc), alpha = 72,
-                    }
-                    effects.draw_elevation_shadow(surf_dst, &tsh)
-                    blit.set_clip(surf_dst, 0, 0, nw, st.native_h)
-                end
-                blit.fill_rect(surf_dst, tx, ty0, tw, th_bar, scm.bg)
-                fill_linear_rect(surf_dst, tx, ty0, tw, border_h, scm.hb_hi)
-                fill_linear_rect(surf_dst, tx, ty0, border_h, th_bar - border_h, scm.tb_border)
-                fill_linear_rect(surf_dst, tx + tw - border_h, ty0, border_h, th_bar - border_h, scm.tb_border)
-            elseif is_hov then
-                fill_linear_rect(surf_dst, tx, ty0, tw, th_bar - border_h, scm.tab_hov_bg)
-            end
-
-            // Faint vertical divider between adjacent inactive tabs
-            if i + 1 < st.tab_count and (not is_act) and (i + 1 ~= st.active_tab) then
-                fill_linear_rect(surf_dst, tx + tw - border_h, ty0 + math.scale_q16(5, sc), border_h, th_bar - border_h - math.scale_q16(10, sc), scm.tab_sep)
-            end
-
-            // Leading (left) close `x` button (always visible on active tab; revealed on hover for inactive)
-            local close_x: i32 = tx + math.scale_q16(5, sc)
-            local close_sz: i32 = math.scale_q16_min1(20, sc)
-            local close_y: i32 = ty0 + ((th_bar - close_sz) >> 1)
-            if is_act or is_hov then
-                if close_hov then
-                    draw_circle_btn_bg(surf_dst, close_x, close_y, close_sz, st.chrome_press == CHROME_TAB_CLOSE + (i as u8) and st.chrome_inside ~= 0, light)
-                end
-                local tc_sz: i32 = math.scale_q16_min1(11, sc)
-                local tc_fg: u32 = scm.hb_fg_dim
-                if close_hov or is_act then tc_fg = scm.hb_fg end
-                local tcib: IconBox
-                tcib.x = close_x + ((close_sz - tc_sz) >> 1)
-                tcib.y = close_y + ((close_sz - tc_sz) >> 1)
-                tcib.size = tc_sz
-                tcib.tint = tc_fg
-                if not draw_icon(surf_dst, res, "window-close-symbolic", 21, &tcib) then
-                    local ls_tc: LabelSpec
-                    ls_tc.face = font.FACE_SANS_MEDIUM as u32
-                    ls_tc.ppem_q6 = chrome_ppem(st, 11)
-                    ls_tc.x = close_x
-                    ls_tc.y = close_y
-                    ls_tc.w = close_sz
-                    ls_tc.h = close_sz
-                    ls_tc.fg = tc_fg
-                    ls_tc.align = 1
-                    draw_label(surf_dst, res, &ls_tc, "x", 1)
-                end
-            end
-
-            // Tab label (with optional `(1) ` .. `(4) ` Alt-hold / Alt+0 badge prefix!)
-            local lbl_buf: [60]u8
-            local lbl_len: u32 = 0
-            if st.show_tab_badges ~= 0 then
-                lbl_len = append_str(&lbl_buf[0], lbl_len, 58, "(", 1)
-                lbl_len = append_u32(&lbl_buf[0], lbl_len, 58, i + 1)
-                lbl_len = append_str(&lbl_buf[0], lbl_len, 58, ") ", 2)
-            end
-            lbl_len = append_str(&lbl_buf[0], lbl_len, 59, &st.tabs[i].title[0], st.tabs[i].title_len)
-
-            local lbl_x: i32 = tx + math.scale_q16(28, sc)
-            local lbl_w: i32 = tw - math.scale_q16(34, sc)
-            if lbl_w > 8 then
-                blit.set_clip(surf_dst, lbl_x, ty0, lbl_x + lbl_w, ty0 + th_bar)
-                local ls_tab: LabelSpec
-                if is_act then ls_tab.face = font.FACE_SANS_SEMIBOLD as u32 else ls_tab.face = font.FACE_SANS_REGULAR as u32 end
-                ls_tab.ppem_q6 = chrome_ppem(st, 12)
-                ls_tab.x = lbl_x
-                ls_tab.y = ty0
-                ls_tab.w = lbl_w
-                ls_tab.h = th_bar
-                if is_act then ls_tab.fg = scm.hb_fg else ls_tab.fg = scm.hb_fg_dim end
-                ls_tab.align = 0
-                draw_label(surf_dst, res, &ls_tab, &lbl_buf[0], lbl_len as u64)
-                blit.set_clip(surf_dst, 0, 0, nw, st.native_h)
-            end
-
-            i += 1
-        end
-    end
-
-    function paint_search_bar(st: *const State, surf_dst: *blit.BlitSurface, res: *const RenderResources, scm: *const SchemeColors)
-        if st.search_open == 0 then return end
-        local sc: u32 = st.scale_q16
-        local sy: i32 = st.header_h_px + tabbar_h_px(st)
-        local sh: i32 = st.search_h_px
-        local nw: i32 = st.native_w
-        local light: bool = (scm.is_light ~= 0)
-        local border_h: i32 = math.scale_q16_min1(1, sc)
-
-        blit.fill_rect(surf_dst, 0, sy, nw, sh, scm.bar_bg)
-        fill_linear_rect(surf_dst, 0, sy + sh - border_h, nw, border_h, scm.hb_border)
-
-        local cls_x_pt: i32 = st.log_w - 38
-        local cyc_x_pt: i32 = cls_x_pt - 36
-        local prv_x_pt: i32 = cyc_x_pt - 28
-        local nxt_x_pt: i32 = prv_x_pt - 28
-
-        local in_x: i32 = math.scale_q16(10, sc)
-        local in_y: i32 = sy + math.scale_q16(5, sc)
-        local in_h: i32 = sh - math.scale_q16(10, sc)
-        local in_w: i32 = math.scale_q16(nxt_x_pt - 10, sc)
-        if in_w < math.scale_q16_min1(100, sc) then in_w = math.scale_q16_min1(100, sc) end
-
-        local accent500: u32 = resolve_accent(st, color.SHADE_500 as u32)
-        local accent700: u32 = resolve_accent(st, color.SHADE_700 as u32)
-        local no_match: bool = (st.search_len > 0 and st.search_matches == 0)
-
-        // Linked <search-field> with Strawberry .error tint on 0 matches
-        local ibox: surf.RoundedBoxSpec
-        ibox.x = in_x
-        ibox.y = in_y
-        ibox.width = in_w
-        ibox.height = in_h
-        ibox.radius_px = math.scale_q16_min1(4, sc)
-        ibox._pad = 0
-        ibox.fill_top = scm.bg
-        ibox.fill_bottom = scm.bg
-        if no_match then
-            ibox.border_color = 0xFFC6262E
-        elseif st.search_focused ~= 0 then
-            ibox.border_color = accent500
-        else
-            ibox.border_color = scm.hb_border
-        end
-        ibox.highlight_color = 0
-        surf.draw_bordered_box(surf_dst, &ibox)
-        if no_match then
-            local err_fill: u32 = 0x1FC6262E
-            if light then err_fill = 0x14C6262E end
-            fill_linear_rect(surf_dst, in_x + border_h, in_y + border_h, in_w - border_h * 2, in_h - border_h * 2, err_fill)
-        end
-
-        // Leading search icon inside field
-        local f_ico_sz: i32 = math.scale_q16_min1(13, sc)
-        local fib: IconBox
-        fib.x = in_x + math.scale_q16(8, sc)
-        fib.y = in_y + ((in_h - f_ico_sz) >> 1)
-        fib.size = f_ico_sz
-        fib.tint = scm.hb_fg_dim
-        draw_icon(surf_dst, res, "edit-find-symbolic", 18, &fib)
-
-        local in_ppem: u32 = chrome_ppem(st, 12)
-        local in_tx: i32 = in_x + math.scale_q16(26, sc)
-        local right_reserve: i32 = math.scale_q16(76, sc)
-        local in_tw: i32 = in_w - math.scale_q16(26, sc) - right_reserve
-        if in_tw < 20 then in_tw = 20 end
-        blit.set_clip(surf_dst, in_tx, in_y, in_tx + in_tw, in_y + in_h)
-        local ls_in: LabelSpec
-        ls_in.face = font.FACE_SANS_REGULAR as u32
-        ls_in.ppem_q6 = in_ppem
-        ls_in.x = in_tx
-        ls_in.y = in_y
-        ls_in.w = in_tw
-        ls_in.h = in_h
-        ls_in.align = 0
-        if st.search_len > 0 then
-            ls_in.fg = scm.fg
-            draw_label(surf_dst, res, &ls_in, &st.search_query[0], st.search_len as u64)
-        else
-            ls_in.fg = scm.hb_fg_dim
-            draw_label(surf_dst, res, &ls_in, "Find", 4)
-        end
-
-        // Text caret in search field when focused
-        if st.search_focused ~= 0 and st.focused ~= 0 then
-            local caret_dx: i32 = 0
-            if st.search_len > 0 and (res.fonts as u64) ~= 0 then
-                local cdp: font.DrawParams
-                cdp.face = font.FACE_SANS_REGULAR as u32
-                cdp.ppem_q6 = in_ppem
-                cdp.x_q6 = 0
-                cdp.base_y = 0
-                cdp.fg_argb = scm.fg
-                cdp.flags = 0
-                cdp.cell_w = 0
-                cdp._pad = 0
-                local tw_q6: i32 = font.measure_text(res.fonts, &cdp, &st.search_query[0], st.search_len as u64)
-                caret_dx = (tw_q6 + 63) >> 6
-            end
-            local caret_w: i32 = math.scale_q16_min1(2, sc)
-            local caret_x: i32 = in_tx + caret_dx
-            if caret_x > in_tx + in_tw - caret_w then caret_x = in_tx + in_tw - caret_w end
-            local caret_pad: i32 = math.scale_q16_min1(5, sc)
-            local caret_h: i32 = in_h - (caret_pad * 2)
-            if caret_h < 4 then caret_h = in_h end
-            blit.fill_rect(surf_dst, caret_x, in_y + caret_pad, caret_w, caret_h, accent500)
-        end
-        blit.set_clip(surf_dst, 0, 0, nw, st.native_h)
-
-        // Match count badge ("1/4", "0/0") + trailing Clear icon inside field
-        if st.search_len > 0 then
-            local cnt_buf: [24]u8
-            local cp: u32 = append_u32(&cnt_buf[0], 0, 23, st.search_cur_idx)
-            cp = append_str(&cnt_buf[0], cp, 23, "/", 1)
-            cp = append_u32(&cnt_buf[0], cp, 23, st.search_matches)
-            local ls_c: LabelSpec
-            ls_c.face = font.FACE_SANS_REGULAR as u32
-            ls_c.ppem_q6 = chrome_ppem(st, 11)
-            ls_c.x = in_x + in_w - math.scale_q16(72, sc)
-            ls_c.y = in_y
-            ls_c.w = math.scale_q16_min1(44, sc)
-            ls_c.h = in_h
-            if no_match then ls_c.fg = 0xFFC6262E else ls_c.fg = scm.hb_fg_dim end
-            ls_c.align = 2
-            draw_label(surf_dst, res, &ls_c, &cnt_buf[0], cp as u64)
-
-            local cl_sz: i32 = math.scale_q16_min1(12, sc)
-            local clib: IconBox
-            clib.x = in_x + in_w - math.scale_q16(20, sc)
-            clib.y = in_y + ((in_h - cl_sz) >> 1)
-            clib.size = cl_sz
-            clib.tint = scm.hb_fg_dim
-            draw_icon(surf_dst, res, "edit-clear-symbolic", 19, &clib)
-        end
-
-        // Linked buttons: Next (down) | Prev (up) | Cyclic wrap toggle + trailing Close
-        local btn_w: i32 = math.scale_q16_min1(28, sc)
-        local ico_sz: i32 = math.scale_q16_min1(13, sc)
-        local ico_y: i32 = in_y + ((in_h - ico_sz) >> 1)
-        local rad4: i32 = math.scale_q16_min1(4, sc)
-        local btn_fg: u32 = scm.hb_fg
-        if st.search_len == 0 then btn_fg = scm.hb_fg_dim end
-
-        local ls_b: LabelSpec
-        ls_b.face = font.FACE_SANS_SEMIBOLD as u32
-        ls_b.ppem_q6 = chrome_ppem(st, 12)
-        ls_b.y = in_y
-        ls_b.w = btn_w
-        ls_b.h = in_h
-        ls_b.fg = btn_fg
-        ls_b.align = 1
-
-        // Next match (go-down-symbolic / pan-down-symbolic) — linked left segment
-        local nxt_x: i32 = math.scale_q16(nxt_x_pt, sc)
-        local prv_x: i32 = math.scale_q16(prv_x_pt, sc)
-        local nxt_w: i32 = prv_x - nxt_x
-        if nxt_w < 1 then nxt_w = btn_w end
-        local bevel_mask: u32 = (math.scale_q16_min1(1, sc) as u32) << (surf.BOX_BEVEL_WIDTH_SHIFT as u32)
-        local nxt_hov: bool = (st.chrome_hover == CHROME_SEARCH_NEXT)
-        local bspec: surf.CornerBoxSpec = {
-            x = nxt_x, y = in_y, width = nxt_w, height = in_h,
-            radius_tl = rad4, radius_tr = 0, radius_br = 0, radius_bl = rad4,
-            border_width_px = 1,
-            border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask,
-            ..0,
-        }
-        if light then
-            if nxt_hov then
-                bspec.fill_top_argb = 0xFFEEEDF0; bspec.fill_bottom_argb = 0xFFC8CAD0; bspec.border_argb = 0x9E000000
-            else
-                bspec.fill_top_argb = 0xFFFBFBFB; bspec.fill_bottom_argb = 0xFFDADCE0; bspec.border_argb = 0x78000000
-            end
-            bspec.inner_highlight_argb = 0xCCFFFFFF
-        else
-            if nxt_hov then
-                bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
-            else
-                bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
-            end
-            bspec.inner_highlight_argb = 0x12B0B0B0
-        end
-        surf.draw_bordered_box_ex(surf_dst, &bspec)
-        local sb_ib: IconBox
-        sb_ib.x = nxt_x + ((nxt_w - ico_sz) >> 1)
-        sb_ib.y = ico_y
-        sb_ib.size = ico_sz
-        sb_ib.tint = btn_fg
-        if not draw_icon(surf_dst, res, "go-down-symbolic", 16, &sb_ib) then
-            if not draw_icon(surf_dst, res, "pan-down-symbolic", 17, &sb_ib) then
-                ls_b.x = nxt_x
-                ls_b.w = nxt_w
-                draw_label(surf_dst, res, &ls_b, "v", 1)
-            end
-        end
-
-        // Prev match (go-up-symbolic / pan-up-symbolic) — linked right segment (omits left border)
-        local prv_hov: bool = (st.chrome_hover == CHROME_SEARCH_PREV)
-        bspec.x = prv_x
-        bspec.width = btn_w
-        bspec.radius_tl = 0
-        bspec.radius_bl = 0
-        bspec.radius_tr = rad4
-        bspec.radius_br = rad4
-        bspec.border_sides_mask = ((surf.BORDER_SIDE_TOP | surf.BORDER_SIDE_RIGHT | surf.BORDER_SIDE_BOTTOM) as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
-        if light then
-            if prv_hov then
-                bspec.fill_top_argb = 0xFFEEEDF0; bspec.fill_bottom_argb = 0xFFC8CAD0; bspec.border_argb = 0x9E000000
-            else
-                bspec.fill_top_argb = 0xFFFBFBFB; bspec.fill_bottom_argb = 0xFFDADCE0; bspec.border_argb = 0x78000000
-            end
-            bspec.inner_highlight_argb = 0xCCFFFFFF
-        else
-            if prv_hov then
-                bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
-            else
-                bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
-            end
-            bspec.inner_highlight_argb = 0x12B0B0B0
-        end
-        surf.draw_bordered_box_ex(surf_dst, &bspec)
-        sb_ib.x = prv_x + ((btn_w - ico_sz) >> 1)
-        if not draw_icon(surf_dst, res, "go-up-symbolic", 14, &sb_ib) then
-            if not draw_icon(surf_dst, res, "pan-up-symbolic", 15, &sb_ib) then
-                ls_b.x = prv_x
-                ls_b.w = btn_w
-                draw_label(surf_dst, res, &ls_b, "^", 1)
-            end
-        end
-
-        // Cyclic wrap toggle (accented active fill with contrast-safe ink, else Pantheon raised button)
-        local cyc_x: i32 = math.scale_q16(cyc_x_pt, sc)
-        local cyc_hov: bool = (st.chrome_hover == CHROME_SEARCH_CYCLIC)
-        bspec.x = cyc_x
-        bspec.width = btn_w
-        bspec.radius_tl = rad4
-        bspec.radius_tr = rad4
-        bspec.radius_br = rad4
-        bspec.radius_bl = rad4
-        bspec.border_sides_mask = (surf.BORDER_SIDE_ALL as u32) | (surf.BOX_FLAG_OUTSET_BEVEL as u32) | bevel_mask
-        if st.search_cyclic ~= 0 and st.search_len > 0 then
-            local accent900: u32 = resolve_accent(st, color.SHADE_900 as u32)
-            local theme: u32 = color.THEME_DARK as u32
-            if light then theme = color.THEME_LIGHT as u32 end
-            local fill_hi: u32 = color.fill_highlight(theme)
-            if cyc_hov then
-                bspec.fill_top_argb = accent500
-                bspec.fill_bottom_argb = color.suggested_hover_bottom(accent500, accent700)
-                bspec.border_argb = accent900
-            else
-                bspec.fill_top_argb = accent500
-                bspec.fill_bottom_argb = accent700
-                bspec.border_argb = accent700
-            end
-            bspec.inner_highlight_argb = fill_hi
-            sb_ib.tint = color.contrast_ink(accent500)
-        else
-            if light then
-                if cyc_hov then
-                    bspec.fill_top_argb = 0xFFEEEDF0; bspec.fill_bottom_argb = 0xFFC8CAD0; bspec.border_argb = 0x9E000000
-                else
-                    bspec.fill_top_argb = 0xFFFBFBFB; bspec.fill_bottom_argb = 0xFFDADCE0; bspec.border_argb = 0x78000000
-                end
-                bspec.inner_highlight_argb = 0xCCFFFFFF
-            else
-                if cyc_hov then
-                    bspec.fill_top_argb = 0xFF4F4F4F; bspec.fill_bottom_argb = 0xFF434343; bspec.border_argb = 0xB8000000
-                else
-                    bspec.fill_top_argb = 0xFF454545; bspec.fill_bottom_argb = 0xFF3B3B3B; bspec.border_argb = 0x8C000000
-                end
-                bspec.inner_highlight_argb = 0x12B0B0B0
-            end
-            sb_ib.tint = btn_fg
-        end
-        surf.draw_bordered_box_ex(surf_dst, &bspec)
-        sb_ib.x = cyc_x + ((btn_w - ico_sz) >> 1)
-        local drew_cyc: bool = false
-        if st.search_cyclic ~= 0 then
-            drew_cyc = draw_icon(surf_dst, res, "media-playlist-repeat-symbolic", 30, &sb_ib)
-        else
-            drew_cyc = draw_icon(surf_dst, res, "media-playlist-repeat-disabled-symbolic", 39, &sb_ib)
-        end
-        if not drew_cyc then
-            if not draw_icon(surf_dst, res, "view-refresh-symbolic", 21, &sb_ib) then
-                ls_b.x = cyc_x
-                ls_b.w = btn_w
-                ls_b.fg = sb_ib.tint
-                draw_label(surf_dst, res, &ls_b, "C", 1)
-            end
-        end
-
-        // Trailing Close Search button (with hover pill)
-        local cls_x: i32 = math.scale_q16(cls_x_pt, sc)
-        if st.chrome_hover == CHROME_SEARCH_CLOSE then
-            local c_pill: surf.RoundedBoxSpec = {
-                x = cls_x, y = in_y, width = btn_w, height = in_h,
-                radius_px = rad4,
-                fill_top = scm.tab_hov_bg, fill_bottom = scm.tab_hov_bg,
-                ..0,
-            }
-            surf.draw_rounded_box(surf_dst, &c_pill)
-        end
-        sb_ib.x = cls_x + ((btn_w - ico_sz) >> 1)
-        sb_ib.tint = scm.hb_fg
-        if not draw_icon(surf_dst, res, "window-close-symbolic", 21, &sb_ib) then
-            ls_b.x = cls_x
-            ls_b.w = btn_w
-            ls_b.fg = scm.hb_fg
-            draw_label(surf_dst, res, &ls_b, "x", 1)
-        end
-    end
-
     function effective_cursor_shape(st: *const State, pane: *const PaneState): u8
         if pane.decscusr_shape == 1 then return CURSOR_BLOCK end
         if pane.decscusr_shape == 2 then return CURSOR_IBEAM end
@@ -9518,50 +8910,57 @@ region text
         return 0
     end
 
+    export function render_viewport_full(st: *State, surf_dst: *blit.BlitSurface, res: *const RenderResources)
+        local scm: SchemeColors
+        resolve_scheme(st, &scm)
+
+        local vp_y: i32 = viewport_top_px(st)
+        if vp_y < 0 then vp_y = 0 end
+        if vp_y < st.native_h then
+            blit.fill_rect(surf_dst, 0, vp_y, st.native_w, st.native_h - vp_y, scm.bg)
+        end
+
+        local cur_tab: *const TabEntry = &st.tabs[st.active_tab]
+        local ap_id: u32 = active_pane_idx(st)
+        if cur_tab.zoomed_pane >= 0 and (cur_tab.zoomed_pane as u32) < MAX_PANES then
+            paint_pane_full(st, surf_dst, res, &scm, cur_tab.zoomed_pane as u32, 1)
+            paint_zoomed_badge(st, surf_dst, res, &scm)
+        elseif cur_tab.pane_count <= 1 then
+            paint_pane_full(st, surf_dst, res, &scm, ap_id, 1)
+        else
+            local i: u32 = 0
+            while i < MAX_PANES do
+                if st.panes[i].used ~= 0 and st.panes[i].tab_idx == st.active_tab then
+                    local pflags: u32 = 2
+                    if i == ap_id then pflags |= 1 end
+                    paint_pane_full(st, surf_dst, res, &scm, i, pflags)
+                end
+                i += 1
+            end
+            paint_split_dividers(st, surf_dst, &scm)
+        end
+
+        if paint_scrollbar(st, surf_dst, &scm) then
+            st.sb_was_drawn = 1
+        else
+            st.sb_was_drawn = 0
+        end
+        paint_zoom_overlay(st, surf_dst, res, &scm)
+        paint_ctx_menu(st, surf_dst, res, &scm)
+        paint_tab_ctx_menu(st, surf_dst, res, &scm)
+        paint_closed_menu(st, surf_dst, res, &scm)
+        paint_theme_menu(st, surf_dst, res, &scm)
+        paint_unsafe_paste_dialog(st, surf_dst, res, &scm)
+        st.dirty_full = 0
+        st.dirty_header = 0
+    end
+
     export function render_frame(st: *State, surf_dst: *blit.BlitSurface, res: *const RenderResources, out_damage: *proto.DamageRect): i32
         local scm: SchemeColors
         resolve_scheme(st, &scm)
 
         if needs_full_repaint(st) ~= 0 then
-            blit.fill_rect(surf_dst, 0, 0, st.native_w, st.native_h, scm.bg)
-            paint_header(st, surf_dst, res, &scm)
-            paint_tab_bar(st, surf_dst, res, &scm)
-            paint_search_bar(st, surf_dst, res, &scm)
-
-            local cur_tab: *const TabEntry = &st.tabs[st.active_tab]
-            local ap_id: u32 = active_pane_idx(st)
-            if cur_tab.zoomed_pane >= 0 and (cur_tab.zoomed_pane as u32) < MAX_PANES then
-                paint_pane_full(st, surf_dst, res, &scm, cur_tab.zoomed_pane as u32, 1)
-                paint_zoomed_badge(st, surf_dst, res, &scm)
-            elseif cur_tab.pane_count <= 1 then
-                paint_pane_full(st, surf_dst, res, &scm, ap_id, 1)
-            else
-                // Multi-inner-window mode: paint every live pane in this tab + crisp split dividers!
-                local i: u32 = 0
-                while i < MAX_PANES do
-                    if st.panes[i].used ~= 0 and st.panes[i].tab_idx == st.active_tab then
-                        local pflags: u32 = 2
-                        if i == ap_id then pflags |= 1 end
-                        paint_pane_full(st, surf_dst, res, &scm, i, pflags)
-                    end
-                    i += 1
-                end
-                paint_split_dividers(st, surf_dst, &scm)
-            end
-
-            if paint_scrollbar(st, surf_dst, &scm) then
-                st.sb_was_drawn = 1
-            else
-                st.sb_was_drawn = 0
-            end
-            paint_zoom_overlay(st, surf_dst, res, &scm)
-            paint_ctx_menu(st, surf_dst, res, &scm)
-            paint_tab_ctx_menu(st, surf_dst, res, &scm)
-            paint_closed_menu(st, surf_dst, res, &scm)
-            paint_theme_menu(st, surf_dst, res, &scm)
-            paint_unsafe_paste_dialog(st, surf_dst, res, &scm)
-            st.dirty_full = 0
-            st.dirty_header = 0
+            render_viewport_full(st, surf_dst, res)
             return 0
         end
 
@@ -9569,19 +8968,9 @@ region text
         local overflow: bool = false
 
         if st.dirty_header ~= 0 then
-            paint_header(st, surf_dst, res, &scm)
-            paint_tab_bar(st, surf_dst, res, &scm)
-            local chrome_h: i32 = st.header_h_px + tabbar_h_px(st)
-            if st.search_open ~= 0 then
-                paint_search_bar(st, surf_dst, res, &scm)
-                chrome_h += st.search_h_px
-            end
             st.dirty_header = 0
-            out_damage[0].x = 0
-            out_damage[0].y = 0
-            out_damage[0].width = st.native_w as u32
-            out_damage[0].height = chrome_h as u32
-            dmg_cnt = 1
+            render_viewport_full(st, surf_dst, res)
+            return 0
         end
 
         local ap_id: u32 = active_pane_idx(st)
