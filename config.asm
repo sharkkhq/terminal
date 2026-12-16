@@ -82,170 +82,394 @@ assert TerminalConfig.schemes == 692
 SEC_ROOT = 0
 SEC_PROFILE = 1
 SEC_SCHEME = 2
+if_abi win64_x64
+    contract append_bytes
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract append_bytes
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract append_u32
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract append_u32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract append_hex_rgb
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract append_hex_rgb
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract append_bool
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract append_bool
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract lower_b
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract lower_b
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract str_eq_ci
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract str_eq_ci
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract copy_str
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract copy_str
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract hex_nib
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract hex_nib
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract parse_hex_color
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract parse_hex_color
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function copy_profile(dst: *ProfileDef, src: *const ProfileDef)
+if_abi win64_x64
+    contract copy_profile
+        inputs    abi.arg0, abi.arg1
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract copy_profile
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract set_ansi_pair
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract set_ansi_pair
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract seed_builtin_schemes
+        inputs    abi.arg0
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract seed_builtin_schemes
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract seed_profile
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract seed_profile
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function init_defaults(cfg: *TerminalConfig)
+if_abi win64_x64
+    contract init_defaults
+        inputs    abi.arg0
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract init_defaults
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function find_scheme(cfg: *const TerminalConfig, name: *const u8, nlen: u32): u32
+if_abi win64_x64
+    contract find_scheme
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract find_scheme
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function find_profile(cfg: *const TerminalConfig, name: *const u8, nlen: u32): i32
+if_abi win64_x64
+    contract find_profile
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract find_profile
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function active_scheme_idx(cfg: *const TerminalConfig): u32
+if_abi win64_x64
+    contract active_scheme_idx
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract active_scheme_idx
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function set_active_profile_scheme(cfg: *TerminalConfig, scheme_idx: u32)
+if_abi win64_x64
+    contract set_active_profile_scheme
+        inputs    abi.arg0, abi.arg1
+        outputs   none
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract set_active_profile_scheme
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function duplicate_active_profile(cfg: *TerminalConfig): i32
+if_abi win64_x64
+    contract duplicate_active_profile
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract duplicate_active_profile
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function delete_profile_at(cfg: *TerminalConfig, idx: u32): bool
+if_abi win64_x64
+    contract delete_profile_at
+        inputs    abi.arg0, abi.arg1
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract delete_profile_at
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function delete_active_profile(cfg: *TerminalConfig): bool
+if_abi win64_x64
+    contract delete_active_profile
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract delete_active_profile
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
+if_abi win64_x64
+    contract parse_ansi_key
+        inputs    abi.arg0, abi.arg1
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract parse_ansi_key
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 // hydro: function parse_toml(cfg: *TerminalConfig, src: *const u8, slen: u32)
 contract parse_toml
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function format_toml(cfg: *const TerminalConfig, dst: *u8, cap: u32): u32
+if_abi win64_x64
+    contract format_toml
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+else
 contract format_toml
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+end
 region text
+// @hydro-local append_bytes dst *u8 config.hydro 62 1 2 0 8 7
+// @hydro-local append_bytes pos u32 config.hydro 62 0 0 0 4 3
+// @hydro-local append_bytes cap u32 config.hydro 62 1 3 0 4 7
+// @hydro-local append_bytes src const*u8 config.hydro 62 1 4 0 8 7
+// @hydro-local append_bytes slen u32 config.hydro 62 0 0 8 4 3
+// @hydro-local append_bytes p u32 config.hydro 63 1 0 0 4 6
+// @hydro-local append_bytes i u32 config.hydro 64 1 1 0 4 6
+// @loc config.hydro:62
 align 4
 append_bytes:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, e0: u64), align 16
+        if_abi win64_x64
+            mov @t0, [rsp + 40]
+        elseif_arch x86_64
+            mov @t0, r8
+        elseif_arch aarch64
+            mov @t0, x4
+        end
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64), align 16
+            t0:32 := t0:32
+            mem64[stack + frame.l4] = t0
             r_s2 := a0
             t0 := a1
             t0:32 := t0:32
@@ -253,11 +477,11 @@ append_bytes:
             r_s3 := a2
             r_s3:32 := r_s3:32
             r_s4 := a3
-            t0 := a4
-            t0:32 := t0:32
-            mem64[stack + frame.l4] = t0
+        // @loc config.hydro:63
             r_s0 = mem64[stack + frame.l1]
+        // @loc config.hydro:64
             r_s1 = 0
+        // @loc config.hydro:65
             .L0:
             t0 = mem64[stack + frame.l4]
             if r_s1 >=u t0 then
@@ -266,14 +490,18 @@ append_bytes:
             if r_s0 >=u r_s3 then
                 goto .L1
             end
+        // @loc config.hydro:66
             t0 = mem8[r_s4 + r_s1]
             mem8[r_s2 + r_s0] = t0
+        // @loc config.hydro:67
             r_s0 += 1
             r_s0:32 := r_s0:32
+        // @loc config.hydro:68
             r_s1 += 1
             r_s1:32 := r_s1:32
             goto .L0
             .L1:
+        // @loc config.hydro:70
             t0 := r_s0
             r0 := t0
         .ret:
@@ -281,14 +509,23 @@ append_bytes:
         ret
     end
 
+// @hydro-local append_u32 dst *u8 config.hydro 73 1 3 0 8 7
+// @hydro-local append_u32 pos u32 config.hydro 73 0 0 0 4 3
+// @hydro-local append_u32 cap u32 config.hydro 73 1 4 0 4 7
+// @hydro-local append_u32 v u32 config.hydro 73 0 0 8 4 3
+// @hydro-local append_u32 rev [12]u8 config.hydro 74 0 0 16 12 2
+// @hydro-local append_u32 n u32 config.hydro 75 1 0 0 4 6
+// @hydro-local append_u32 x u32 config.hydro 76 1 1 0 4 6
+// @hydro-local append_u32 p u32 config.hydro 87 1 2 0 4 6
+// @loc config.hydro:73
 align 4
 append_u32:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u8[16], e0: u64, e1: u64), align 16
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u8[16], e0: u64), align 16
             r_s3 := a0
             t0 := a1
             t0:32 := t0:32
@@ -298,9 +535,14 @@ append_u32:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
+        // @loc config.hydro:74
+        // @loc config.hydro:75
             r_s0 = 0
+        // @loc config.hydro:76
             r_s1 = mem64[stack + frame.l3]
+        // @loc config.hydro:77
             if r_s1 == 0 then
+        // @loc config.hydro:78
             addr_stack @t0, frame.l4
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -311,8 +553,10 @@ append_u32:
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:79
             r_s0 = 1
             else
+        // @loc config.hydro:81
             .L2:
             if r_s1 <=u 0 then
                 goto .L3
@@ -320,6 +564,7 @@ append_u32:
             if r_s0 >=u 12 then
                 goto .L3
             end
+        // @loc config.hydro:82
             t0 = 48
             t0:32 := t0:32
             mem64[stack + frame.e0] = t0
@@ -346,6 +591,7 @@ append_u32:
             t0 = zext8(t0)
             addr_stack @t1, frame.l4
             mem8[t1 + r_s0] = t0
+        // @loc config.hydro:83
             t0 := r_s1
             t1 = 10
             if t1 == 0 then
@@ -362,12 +608,15 @@ append_u32:
             end
             t0:32 := t0:32
             r_s1 := t0
+        // @loc config.hydro:84
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L2
             .L3:
             end
+        // @loc config.hydro:87
             r_s2 = mem64[stack + frame.l1]
+        // @loc config.hydro:88
             .L4:
             if r_s0 <=u 0 then
                 goto .L5
@@ -375,15 +624,19 @@ append_u32:
             if r_s2 >=u r_s4 then
                 goto .L5
             end
+        // @loc config.hydro:89
             r_s0 -= 1
             r_s0:32 := r_s0:32
+        // @loc config.hydro:90
             addr_stack @t1, frame.l4
             t0 = mem8[t1 + r_s0]
             mem8[r_s3 + r_s2] = t0
+        // @loc config.hydro:91
             r_s2 += 1
             r_s2:32 := r_s2:32
             goto .L4
             .L5:
+        // @loc config.hydro:93
             t0 := r_s2
             r0 := t0
         .ret:
@@ -391,10 +644,19 @@ append_u32:
         ret
     end
 
+// @hydro-local append_hex_rgb dst *u8 config.hydro 96 1 3 0 8 7
+// @hydro-local append_hex_rgb pos u32 config.hydro 96 0 0 0 4 3
+// @hydro-local append_hex_rgb cap u32 config.hydro 96 1 4 0 4 7
+// @hydro-local append_hex_rgb argb u32 config.hydro 96 0 0 8 4 3
+// @hydro-local append_hex_rgb hex const*u8 config.hydro 97 0 0 16 8 2
+// @hydro-local append_hex_rgb p u32 config.hydro 98 1 0 0 4 6
+// @hydro-local append_hex_rgb sh i32 config.hydro 100 1 1 0 4 6
+// @hydro-local append_hex_rgb nib u32 config.hydro 102 1 2 0 4 6
+// @loc config.hydro:96
 align 4
 append_hex_rgb:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
@@ -408,9 +670,12 @@ append_hex_rgb:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
+        // @loc config.hydro:97
             addr.near @t0, _hstr_261
             mem64[stack + frame.l4] = t0
+        // @loc config.hydro:98
             r_s0 = mem64[stack + frame.l1]
+        // @loc config.hydro:99
             if r_s0 <u r_s4 then
             t0 = 35
             t0 = zext8(t0)
@@ -418,7 +683,9 @@ append_hex_rgb:
             r_s0 += 1
             r_s0:32 := r_s0:32
             end
+        // @loc config.hydro:100
             r_s1 = 20
+        // @loc config.hydro:101
             .L6:
             if r_s1 <s 0 then
                 goto .L7
@@ -426,6 +693,7 @@ append_hex_rgb:
             if r_s0 >=u r_s4 then
                 goto .L7
             end
+        // @loc config.hydro:102
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -456,15 +724,19 @@ append_hex_rgb:
             t1 = 15
             t0 &= t1
             r_s2 := t0
+        // @loc config.hydro:103
             t1 = mem64[stack + frame.l4]
             t0 = mem8[t1 + r_s2]
             mem8[r_s3 + r_s0] = t0
+        // @loc config.hydro:104
             r_s0 += 1
             r_s0:32 := r_s0:32
+        // @loc config.hydro:105
             r_s1 -= 4
             r_s1 = sext32(r_s1)
             goto .L6
             .L7:
+        // @loc config.hydro:107
             t0 := r_s0
             r0 := t0
         .ret:
@@ -472,14 +744,19 @@ append_hex_rgb:
         ret
     end
 
+// @hydro-local append_bool dst *u8 config.hydro 110 1 0 0 8 7
+// @hydro-local append_bool pos u32 config.hydro 110 1 1 0 4 7
+// @hydro-local append_bool cap u32 config.hydro 110 1 2 0 4 7
+// @hydro-local append_bool v u8 config.hydro 110 1 3 0 1 7
+// @loc config.hydro:110
 align 4
 append_bool:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
             r_s0 := a0
             r_s1 := a1
             r_s1:32 := r_s1:32
@@ -487,38 +764,57 @@ append_bool:
             r_s2:32 := r_s2:32
             r_s3 := a3
             r_s3 = zext8(r_s3)
+        // @loc config.hydro:111
             if r_s3 ~= 0 then
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             addr.near @t0, _hstr_337
             a3 := t0
-            a4 = 5
+            t0 = 5
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             goto .ret
             end
+        // @loc config.hydro:112
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             addr.near @t0, _hstr_346
             a3 := t0
-            a4 = 6
+            t0 = 6
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
         .ret:
         end
         ret
     end
 
+// @hydro-local lower_b ch u8 config.hydro 115 1 0 0 1 7
+// @loc config.hydro:115
 align 4
 lower_b:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
         frame save abi.s0, locals(e0: u64), align 16
             r_s0 := a0
             r_s0 = zext8(r_s0)
+        // @loc config.hydro:116
             t0 = 65
             t0 = zext8(t0)
             if r_s0 <u t0 then
@@ -529,12 +825,14 @@ lower_b:
             if r_s0 >u t0 then
                 goto .L8
             end
+        // @loc config.hydro:117
             t0 := r_s0
             t0 += 32
             t0 = zext8(t0)
             r0 := t0
             goto .ret
             .L8:
+        // @loc config.hydro:119
             t0 := r_s0
             r0 := t0
         .ret:
@@ -542,10 +840,16 @@ lower_b:
         ret
     end
 
+// @hydro-local str_eq_ci a const*u8 config.hydro 122 1 2 0 8 7
+// @hydro-local str_eq_ci alen u32 config.hydro 122 1 1 0 4 7
+// @hydro-local str_eq_ci b const*u8 config.hydro 122 1 3 0 8 7
+// @hydro-local str_eq_ci blen u32 config.hydro 122 1 4 0 4 7
+// @hydro-local str_eq_ci i u32 config.hydro 124 1 0 0 4 6
+// @loc config.hydro:122
 align 4
 str_eq_ci:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
@@ -556,25 +860,31 @@ str_eq_ci:
             r_s3 := a2
             r_s4 := a3
             r_s4:32 := r_s4:32
+        // @loc config.hydro:123
             if r_s1 ~= r_s4 then
             t0 = 0
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:124
             r_s0 = 0
+        // @loc config.hydro:125
             .L9:
             if r_s0 >=u r_s1 then
                 goto .L10
             end
+        // @loc config.hydro:126
             t0 = mem8[r_s2 + r_s0]
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             mem64[stack + frame.e0] = t0
             t0 = mem8[r_s3 + r_s0]
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 ~= t1 then
@@ -582,10 +892,12 @@ str_eq_ci:
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:127
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L9
             .L10:
+        // @loc config.hydro:129
             t0 = 1
             r0 := t0
         .ret:
@@ -593,14 +905,21 @@ str_eq_ci:
         ret
     end
 
+// @hydro-local copy_str dst *u8 config.hydro 132 1 2 0 8 7
+// @hydro-local copy_str cap u32 config.hydro 132 1 4 0 4 7
+// @hydro-local copy_str src const*u8 config.hydro 132 1 3 0 8 7
+// @hydro-local copy_str slen u32 config.hydro 132 0 0 0 4 3
+// @hydro-local copy_str n u32 config.hydro 133 1 1 0 4 6
+// @hydro-local copy_str i u32 config.hydro 135 1 0 0 4 6
+// @loc config.hydro:132
 align 4
 copy_str:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, e0: u64), align 16
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64), align 16
             r_s2 := a0
             r_s4 := a1
             r_s4:32 := r_s4:32
@@ -608,7 +927,9 @@ copy_str:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
+        // @loc config.hydro:133
             r_s1 = mem64[stack + frame.l3]
+        // @loc config.hydro:134
             t0 := r_s1
             t0 += 1
             t0:32 := t0:32
@@ -618,19 +939,25 @@ copy_str:
             t0:32 := t0:32
             r_s1 := t0
             end
+        // @loc config.hydro:135
             r_s0 = 0
+        // @loc config.hydro:136
             .L11:
             if r_s0 >=u r_s1 then
                 goto .L12
             end
+        // @loc config.hydro:137
             t0 = mem8[r_s3 + r_s0]
             mem8[r_s2 + r_s0] = t0
+        // @loc config.hydro:138
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L11
             .L12:
+        // @loc config.hydro:140
             t0 = 0
             mem8[r_s2 + r_s1] = t0
+        // @loc config.hydro:141
             t0 := r_s1
             t0 = zext8(t0)
             r0 := t0
@@ -639,16 +966,19 @@ copy_str:
         ret
     end
 
+// @hydro-local hex_nib ch u8 config.hydro 144 1 0 0 1 7
+// @loc config.hydro:144
 align 4
 hex_nib:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
         frame save abi.s0, locals(e0: u64), align 16
             r_s0 := a0
             r_s0 = zext8(r_s0)
+        // @loc config.hydro:145
             t0 = 48
             t0 = zext8(t0)
             if r_s0 <u t0 then
@@ -671,6 +1001,7 @@ hex_nib:
             r0 := t0
             goto .ret
             .L13:
+        // @loc config.hydro:146
             t0 = 97
             t0 = zext8(t0)
             if r_s0 <u t0 then
@@ -695,6 +1026,7 @@ hex_nib:
             r0 := t0
             goto .ret
             .L14:
+        // @loc config.hydro:147
             t0 = 65
             t0 = zext8(t0)
             if r_s0 <u t0 then
@@ -719,6 +1051,7 @@ hex_nib:
             r0 := t0
             goto .ret
             .L15:
+        // @loc config.hydro:148
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
@@ -728,10 +1061,18 @@ hex_nib:
         ret
     end
 
+// @hydro-local parse_hex_color s const*u8 config.hydro 151 1 4 0 8 7
+// @hydro-local parse_hex_color slen u32 config.hydro 151 0 0 0 4 3
+// @hydro-local parse_hex_color fallback u32 config.hydro 151 0 0 8 4 3
+// @hydro-local parse_hex_color p u32 config.hydro 152 1 3 0 4 6
+// @hydro-local parse_hex_color v u32 config.hydro 155 1 2 0 4 6
+// @hydro-local parse_hex_color i u32 config.hydro 156 1 0 0 4 6
+// @hydro-local parse_hex_color nib i32 config.hydro 158 1 1 0 4 6
+// @loc config.hydro:151
 align 4
 parse_hex_color:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
@@ -743,7 +1084,9 @@ parse_hex_color:
             t0 := a2
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
+        // @loc config.hydro:152
             r_s3 = 0
+        // @loc config.hydro:153
             t0 = mem64[stack + frame.l1]
             if t0 <u 1 then
                 goto .L16
@@ -759,6 +1102,7 @@ parse_hex_color:
             end
             r_s3 = 1
             .L16:
+        // @loc config.hydro:154
             t0 = mem64[stack + frame.l1]
             t0 -= r_s3
             t0:32 := t0:32
@@ -767,12 +1111,16 @@ parse_hex_color:
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:155
             movi @r_s2, 4278190080
+        // @loc config.hydro:156
             r_s0 = 0
+        // @loc config.hydro:157
             .L17:
             if r_s0 >=u 6 then
                 goto .L18
             end
+        // @loc config.hydro:158
             t0 := r_s3
             t0 += r_s0
             t0:32 := t0:32
@@ -781,12 +1129,15 @@ parse_hex_color:
             a0 := t0
             invoke hex_nib
             t0 := r0
+            t0 = sext32(t0)
             r_s1 := t0
+        // @loc config.hydro:159
             if r_s1 <s 0 then
             t0 = mem64[stack + frame.l2]
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:160
             t0 := r_s1
             t0:32 := t0:32
             mem64[stack + frame.e0] = t0
@@ -823,10 +1174,12 @@ parse_hex_color:
             end
             t0:32 := t0:32
             r_s2 |= t0
+        // @loc config.hydro:161
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L17
             .L18:
+        // @loc config.hydro:163
             t0 := r_s2
             r0 := t0
         .ret:
@@ -834,31 +1187,43 @@ parse_hex_color:
         ret
     end
 
+// @hydro-local copy_profile dst *ProfileDef config.hydro 166 1 1 0 8 7
+// @hydro-local copy_profile src const*ProfileDef config.hydro 166 1 2 0 8 7
+// @hydro-local copy_profile i u32 config.hydro 172 1 0 0 4 6
+// @loc config.hydro:166
 align 4
 copy_profile:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
         frame save abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
             r_s1 := a0
             r_s2 := a1
+        // @loc config.hydro:167
             t0 = mem8[r_s2]
             mem8[r_s1] = t0
+        // @loc config.hydro:168
             t0 = mem8[r_s2 + 1]
             mem8[r_s1 + 1] = t0
+        // @loc config.hydro:169
             t0 = mem8[r_s2 + 2]
             mem8[r_s1 + 2] = t0
+        // @loc config.hydro:170
             t0 = mem8[r_s2 + 3]
             mem8[r_s1 + 3] = t0
+        // @loc config.hydro:171
             t0 = mem32[r_s2 + 4]
             mem32[r_s1 + 4] = t0
+        // @loc config.hydro:172
             r_s0 = 0
+        // @loc config.hydro:173
             .L19:
             if r_s0 >=u 24 then
                 goto .L20
             end
+        // @loc config.hydro:174
             t0 := r_s1
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -875,6 +1240,7 @@ copy_profile:
             t0 = mem8[t0]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:175
             t0 := r_s1
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -891,6 +1257,7 @@ copy_profile:
             t0 = mem8[t0]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:176
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L19
@@ -900,10 +1267,15 @@ copy_profile:
         ret
     end
 
+// @hydro-local set_ansi_pair s *ColorSchemeDef config.hydro 180 1 0 0 8 7
+// @hydro-local set_ansi_pair idx u32 config.hydro 180 1 1 0 4 7
+// @hydro-local set_ansi_pair normal u32 config.hydro 180 1 2 0 4 7
+// @hydro-local set_ansi_pair bright u32 config.hydro 180 1 3 0 4 7
+// @loc config.hydro:180
 align 4
 set_ansi_pair:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
@@ -915,6 +1287,7 @@ set_ansi_pair:
             r_s2:32 := r_s2:32
             r_s3 := a3
             r_s3:32 := r_s3:32
+        // @loc config.hydro:181
             t0 := r_s0
             t0 += 64
             mem64[stack + frame.e0] = t0
@@ -926,6 +1299,7 @@ set_ansi_pair:
             t0 := r_s2
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:182
             t0 := r_s0
             t0 += 64
             mem64[stack + frame.e0] = t0
@@ -944,15 +1318,26 @@ set_ansi_pair:
         ret
     end
 
+// @hydro-local seed_builtin_schemes cfg *TerminalConfig config.hydro 185 0 0 0 8 3
+// @hydro-local seed_builtin_schemes s0 *ColorSchemeDef config.hydro 187 1 0 0 8 6
+// @hydro-local seed_builtin_schemes s1 *ColorSchemeDef config.hydro 202 1 1 0 8 6
+// @hydro-local seed_builtin_schemes s2 *ColorSchemeDef config.hydro 217 1 2 0 8 6
+// @hydro-local seed_builtin_schemes s3 *ColorSchemeDef config.hydro 232 1 3 0 8 6
+// @hydro-local seed_builtin_schemes s4 *ColorSchemeDef config.hydro 247 1 4 0 8 6
+// @hydro-local seed_builtin_schemes s5 *ColorSchemeDef config.hydro 262 0 0 8 8 2
+// @hydro-local seed_builtin_schemes s6 *ColorSchemeDef config.hydro 277 0 0 16 8 2
+// @hydro-local seed_builtin_schemes s7 *ColorSchemeDef config.hydro 292 0 0 24 8 2
+// @loc config.hydro:185
 align 4
 seed_builtin_schemes:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l6: u64, l7: u64, l8: u64, e0: u64, e1: u64), align 16
             mem64[stack + frame.l0] = a0
+        // @loc config.hydro:187
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -962,6 +1347,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s0 := t0
+        // @loc config.hydro:188
             t0 := r_s0
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -975,7 +1361,9 @@ seed_builtin_schemes:
             a3 = 15
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s0] = t0
+        // @loc config.hydro:189
             t0 := r_s0
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -989,57 +1377,69 @@ seed_builtin_schemes:
             a3 = 15
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s0 + 1] = t0
+        // @loc config.hydro:190
             t0 = 0
             mem8[r_s0 + 2] = t0
             t0 = 0
             mem8[r_s0 + 3] = t0
+        // @loc config.hydro:191
             movi @t0, 4281216558
             mem32[r_s0 + 52] = t0
             movi @t0, 4294111986
             mem32[r_s0 + 56] = t0
             movi @t0, 4286813334
             mem32[r_s0 + 60] = t0
+        // @loc config.hydro:192
             a0 := r_s0
             a1 = 0
             movi @a2, 4280229663
             movi @a3, 4284900966
             invoke set_ansi_pair
+        // @loc config.hydro:193
             a0 := r_s0
             a1 = 1
             movi @a2, 4293743443
             movi @a3, 4294933371
             invoke set_ansi_pair
+        // @loc config.hydro:194
             a0 := r_s0
             a1 = 2
             movi @a2, 4285052707
             movi @a3, 4288404301
             invoke set_ansi_pair
+        // @loc config.hydro:195
             a0 := r_s0
             a1 = 3
             movi @a2, 4294558784
             movi @a3, 4294959467
             invoke set_ansi_pair
+        // @loc config.hydro:196
             a0 := r_s0
             a1 = 4
             movi @a2, 4281764326
             movi @a3, 4284791551
             invoke set_ansi_pair
+        // @loc config.hydro:197
             a0 := r_s0
             a1 = 5
             movi @a2, 4289031650
             movi @a3, 4291665655
             invoke set_ansi_pair
+        // @loc config.hydro:198
             a0 := r_s0
             a1 = 6
             movi @a2, 4280983960
             movi @a3, 4283096008
             invoke set_ansi_pair
+        // @loc config.hydro:199
             a0 := r_s0
             a1 = 7
             movi @a2, 4292138196
             movi @a3, 4294967295
             invoke set_ansi_pair
+        // @loc config.hydro:202
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1049,6 +1449,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s1 := t0
+        // @loc config.hydro:203
             t0 := r_s1
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -1062,7 +1463,9 @@ seed_builtin_schemes:
             a3 = 13
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s1] = t0
+        // @loc config.hydro:204
             t0 := r_s1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1076,57 +1479,69 @@ seed_builtin_schemes:
             a3 = 13
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s1 + 1] = t0
+        // @loc config.hydro:205
             t0 = 1
             mem8[r_s1 + 2] = t0
             t0 = 0
             mem8[r_s1 + 3] = t0
+        // @loc config.hydro:206
             movi @t0, 4294967295
             mem32[r_s1 + 52] = t0
-            movi @t0, 4280690214
+            movi @t0, 4280163870
             mem32[r_s1 + 56] = t0
-            movi @t0, 4280690214
+            movi @t0, 4280163870
             mem32[r_s1 + 60] = t0
+        // @loc config.hydro:207
             a0 := r_s1
             a1 = 0
-            movi @a2, 4279900698
-            movi @a3, 4284900966
+            movi @a2, 4279505940
+            movi @a3, 4283585106
             invoke set_ansi_pair
+        // @loc config.hydro:208
             a0 := r_s1
             a1 = 1
-            movi @a2, 4291175982
-            movi @a3, 4293743443
+            movi @a2, 4290256422
+            movi @a3, 4291898677
             invoke set_ansi_pair
+        // @loc config.hydro:209
             a0 := r_s1
             a1 = 2
-            movi @a2, 4282028292
-            movi @a3, 4285052707
+            movi @a2, 4281037568
+            movi @a3, 4282023944
             invoke set_ansi_pair
+        // @loc config.hydro:210
             a0 := r_s1
             a1 = 3
-            movi @a2, 4289552128
-            movi @a3, 4292120085
+            movi @a2, 4287384832
+            movi @a3, 4288896512
             invoke set_ansi_pair
+        // @loc config.hydro:211
             a0 := r_s1
             a1 = 4
-            movi @a2, 4279063231
-            movi @a3, 4281764326
+            movi @a2, 4278864301
+            movi @a3, 4279985351
             invoke set_ansi_pair
+        // @loc config.hydro:212
             a0 := r_s1
             a1 = 5
-            movi @a2, 4285675955
-            movi @a3, 4289031650
+            movi @a2, 4284952232
+            movi @a3, 4286399167
             invoke set_ansi_pair
+        // @loc config.hydro:213
             a0 := r_s1
             a1 = 6
-            movi @a2, 4279139451
-            movi @a3, 4280983960
+            movi @a2, 4278873195
+            movi @a3, 4279270775
             invoke set_ansi_pair
+        // @loc config.hydro:214
             a0 := r_s1
             a1 = 7
-            movi @a2, 4283256141
-            movi @a3, 4279900698
+            movi @a2, 4282532418
+            movi @a3, 4279505940
             invoke set_ansi_pair
+        // @loc config.hydro:217
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1136,6 +1551,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s2 := t0
+        // @loc config.hydro:218
             t0 := r_s2
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -1149,7 +1565,9 @@ seed_builtin_schemes:
             a3 = 15
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s2] = t0
+        // @loc config.hydro:219
             t0 := r_s2
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1163,57 +1581,69 @@ seed_builtin_schemes:
             a3 = 15
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s2 + 1] = t0
+        // @loc config.hydro:220
             t0 = 1
             mem8[r_s2 + 2] = t0
             t0 = 0
             mem8[r_s2 + 3] = t0
+        // @loc config.hydro:221
             movi @t0, 4294833891
             mem32[r_s2 + 52] = t0
-            movi @t0, 4283985525
+            movi @t0, 4281616720
             mem32[r_s2 + 56] = t0
-            movi @t0, 4283985525
+            movi @t0, 4281616720
             mem32[r_s2 + 60] = t0
+        // @loc config.hydro:222
             a0 := r_s2
             a1 = 0
             movi @a2, 4278662722
-            movi @a3, 4278201142
+            movi @a3, 4283458924
             invoke set_ansi_pair
+        // @loc config.hydro:223
             a0 := r_s2
             a1 = 1
-            movi @a2, 4292620847
-            movi @a3, 4291513110
+            movi @a2, 4291044642
+            movi @a3, 4290395917
             invoke set_ansi_pair
+        // @loc config.hydro:224
             a0 := r_s2
             a1 = 2
-            movi @a2, 4286945536
-            movi @a3, 4283985525
+            movi @a2, 4283788800
+            movi @a3, 4282801664
             invoke set_ansi_pair
+        // @loc config.hydro:225
             a0 := r_s2
             a1 = 3
-            movi @a2, 4290087168
-            movi @a3, 4284840835
+            movi @a2, 4287259136
+            movi @a3, 4285944320
             invoke set_ansi_pair
+        // @loc config.hydro:226
             a0 := r_s2
             a1 = 4
-            movi @a2, 4280716242
-            movi @a3, 4280716242
+            movi @a2, 4279987368
+            movi @a3, 4279523471
             invoke set_ansi_pair
+        // @loc config.hydro:227
             a0 := r_s2
             a1 = 5
-            movi @a2, 4292032130
-            movi @a3, 4285297092
+            movi @a2, 4290258027
+            movi @a3, 4283652269
             invoke set_ansi_pair
+        // @loc config.hydro:228
             a0 := r_s2
             a1 = 6
-            movi @a2, 4280983960
-            movi @a3, 4280983960
+            movi @a2, 4279465839
+            movi @a3, 4279067484
             invoke set_ansi_pair
+        // @loc config.hydro:229
             a0 := r_s2
             a1 = 7
-            movi @a2, 4293847253
-            movi @a3, 4278662722
+            movi @a2, 4282866530
+            movi @a3, 4279972667
             invoke set_ansi_pair
+        // @loc config.hydro:232
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1223,6 +1653,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s3 := t0
+        // @loc config.hydro:233
             t0 := r_s3
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -1236,7 +1667,9 @@ seed_builtin_schemes:
             a3 = 14
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s3] = t0
+        // @loc config.hydro:234
             t0 := r_s3
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1250,57 +1683,69 @@ seed_builtin_schemes:
             a3 = 14
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s3 + 1] = t0
+        // @loc config.hydro:235
             t0 = 0
             mem8[r_s3 + 2] = t0
             t0 = 0
             mem8[r_s3 + 3] = t0
+        // @loc config.hydro:236
             movi @t0, 4278201142
             mem32[r_s3 + 52] = t0
             movi @t0, 4287865249
             mem32[r_s3 + 56] = t0
             movi @t0, 4287865249
             mem32[r_s3 + 60] = t0
+        // @loc config.hydro:237
             a0 := r_s3
             a1 = 0
             movi @a2, 4278662722
             movi @a3, 4283985525
             invoke set_ansi_pair
+        // @loc config.hydro:238
             a0 := r_s3
             a1 = 1
             movi @a2, 4292620847
             movi @a3, 4291513110
             invoke set_ansi_pair
+        // @loc config.hydro:239
             a0 := r_s3
             a1 = 2
             movi @a2, 4286945536
             movi @a3, 4288404301
             invoke set_ansi_pair
+        // @loc config.hydro:240
             a0 := r_s3
             a1 = 3
             movi @a2, 4290087168
             movi @a3, 4294558784
             invoke set_ansi_pair
+        // @loc config.hydro:241
             a0 := r_s3
             a1 = 4
             movi @a2, 4280716242
             movi @a3, 4284791551
             invoke set_ansi_pair
+        // @loc config.hydro:242
             a0 := r_s3
             a1 = 5
             movi @a2, 4292032130
             movi @a3, 4285297092
             invoke set_ansi_pair
+        // @loc config.hydro:243
             a0 := r_s3
             a1 = 6
             movi @a2, 4280983960
             movi @a3, 4283096008
             invoke set_ansi_pair
+        // @loc config.hydro:244
             a0 := r_s3
             a1 = 7
             movi @a2, 4293847253
             movi @a3, 4294833891
             invoke set_ansi_pair
+        // @loc config.hydro:247
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1310,6 +1755,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s4 := t0
+        // @loc config.hydro:248
             t0 := r_s4
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -1323,7 +1769,9 @@ seed_builtin_schemes:
             a3 = 16
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s4] = t0
+        // @loc config.hydro:249
             t0 := r_s4
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1337,57 +1785,69 @@ seed_builtin_schemes:
             a3 = 16
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s4 + 1] = t0
+        // @loc config.hydro:250
             t0 = 0
             mem8[r_s4 + 2] = t0
             t0 = 0
             mem8[r_s4 + 3] = t0
+        // @loc config.hydro:251
             movi @t0, 4280163886
             mem32[r_s4 + 52] = t0
             movi @t0, 4291679988
             mem32[r_s4 + 56] = t0
             movi @t0, 4294303964
             mem32[r_s4 + 60] = t0
+        // @loc config.hydro:252
             a0 := r_s4
             a1 = 0
             movi @a2, 4282730330
             movi @a3, 4283980656
             invoke set_ansi_pair
+        // @loc config.hydro:253
             a0 := r_s4
             a1 = 1
             movi @a2, 4294151080
             movi @a3, 4294151080
             invoke set_ansi_pair
+        // @loc config.hydro:254
             a0 := r_s4
             a1 = 2
             movi @a2, 4289127329
             movi @a3, 4289127329
             invoke set_ansi_pair
+        // @loc config.hydro:255
             a0 := r_s4
             a1 = 3
             movi @a2, 4294566575
             movi @a3, 4294566575
             invoke set_ansi_pair
+        // @loc config.hydro:256
             a0 := r_s4
             a1 = 4
             movi @a2, 4287214842
             movi @a3, 4287214842
             invoke set_ansi_pair
+        // @loc config.hydro:257
             a0 := r_s4
             a1 = 5
             movi @a2, 4291536631
             movi @a3, 4294296295
             invoke set_ansi_pair
+        // @loc config.hydro:258
             a0 := r_s4
             a1 = 6
             movi @a2, 4287947477
             movi @a3, 4287225067
             invoke set_ansi_pair
+        // @loc config.hydro:259
             a0 := r_s4
             a1 = 7
             movi @a2, 4290429662
             movi @a3, 4294967295
             invoke set_ansi_pair
+        // @loc config.hydro:262
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1397,6 +1857,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l6] = t0
+        // @loc config.hydro:263
             t0 = mem64[stack + frame.l6]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -1412,8 +1873,10 @@ seed_builtin_schemes:
             a3 = 4
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:264
             t0 = mem64[stack + frame.l6]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -1430,8 +1893,10 @@ seed_builtin_schemes:
             a3 = 4
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:265
             t0 = mem64[stack + frame.l6]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -1444,6 +1909,7 @@ seed_builtin_schemes:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:266
             t0 = mem64[stack + frame.l6]
             t0 += 52
             mem64[stack + frame.e0] = t0
@@ -1462,46 +1928,55 @@ seed_builtin_schemes:
             movi @t0, 4287152336
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:267
             a0 = mem64[stack + frame.l6]
             a1 = 0
             movi @a2, 4282073682
             movi @a3, 4283192938
             invoke set_ansi_pair
+        // @loc config.hydro:268
             a0 = mem64[stack + frame.l6]
             a1 = 1
             movi @a2, 4290732394
             movi @a3, 4291856240
             invoke set_ansi_pair
+        // @loc config.hydro:269
             a0 = mem64[stack + frame.l6]
             a1 = 2
             movi @a2, 4288921228
             movi @a3, 4288921228
             invoke set_ansi_pair
+        // @loc config.hydro:270
             a0 = mem64[stack + frame.l6]
             a1 = 3
             movi @a2, 4293643147
             movi @a3, 4293643147
             invoke set_ansi_pair
+        // @loc config.hydro:271
             a0 = mem64[stack + frame.l6]
             a1 = 4
             movi @a2, 4286685633
             movi @a3, 4287152336
             invoke set_ansi_pair
+        // @loc config.hydro:272
             a0 = mem64[stack + frame.l6]
             a1 = 5
             movi @a2, 4290023085
             movi @a3, 4290023085
             invoke set_ansi_pair
+        // @loc config.hydro:273
             a0 = mem64[stack + frame.l6]
             a1 = 6
             movi @a2, 4287152336
             movi @a3, 4287610043
             invoke set_ansi_pair
+        // @loc config.hydro:274
             a0 = mem64[stack + frame.l6]
             a1 = 7
             movi @a2, 4293257712
             movi @a3, 4293718004
             invoke set_ansi_pair
+        // @loc config.hydro:277
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1511,6 +1986,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l7] = t0
+        // @loc config.hydro:278
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l7]
@@ -1526,8 +2002,10 @@ seed_builtin_schemes:
             a3 = 12
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:279
             t0 = mem64[stack + frame.l7]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -1544,8 +2022,10 @@ seed_builtin_schemes:
             a3 = 12
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:280
             t0 = mem64[stack + frame.l7]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -1558,6 +2038,7 @@ seed_builtin_schemes:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:281
             t0 = mem64[stack + frame.l7]
             t0 += 52
             mem64[stack + frame.e0] = t0
@@ -1576,46 +2057,55 @@ seed_builtin_schemes:
             movi @t0, 4294869017
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:282
             a0 = mem64[stack + frame.l7]
             a1 = 0
             movi @a2, 4282136630
             movi @a3, 4287791988
             invoke set_ansi_pair
+        // @loc config.hydro:283
             a0 = mem64[stack + frame.l7]
             a1 = 1
             movi @a2, 4291568669
             movi @a3, 4294658356
             invoke set_ansi_pair
+        // @loc config.hydro:284
             a0 = mem64[stack + frame.l7]
             a1 = 2
             movi @a2, 4288190234
             movi @a3, 4290296614
             invoke set_ansi_pair
+        // @loc config.hydro:285
             a0 = mem64[stack + frame.l7]
             a1 = 3
             movi @a2, 4292319521
             movi @a3, 4294622511
             invoke set_ansi_pair
+        // @loc config.hydro:286
             a0 = mem64[stack + frame.l7]
             a1 = 4
             movi @a2, 4282746248
             movi @a3, 4286817688
             invoke set_ansi_pair
+        // @loc config.hydro:287
             a0 = mem64[stack + frame.l7]
             a1 = 5
             movi @a2, 4289815174
             movi @a3, 4292052635
             invoke set_ansi_pair
+        // @loc config.hydro:288
             a0 = mem64[stack + frame.l7]
             a1 = 6
             movi @a2, 4285046122
             movi @a3, 4287545468
             invoke set_ansi_pair
+        // @loc config.hydro:289
             a0 = mem64[stack + frame.l7]
             a1 = 7
             movi @a2, 4289239428
             movi @a3, 4293647282
             invoke set_ansi_pair
+        // @loc config.hydro:292
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1625,6 +2115,7 @@ seed_builtin_schemes:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l8] = t0
+        // @loc config.hydro:293
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l8]
@@ -1640,8 +2131,10 @@ seed_builtin_schemes:
             a3 = 11
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:294
             t0 = mem64[stack + frame.l8]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -1658,8 +2151,10 @@ seed_builtin_schemes:
             a3 = 11
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:295
             t0 = mem64[stack + frame.l8]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -1672,6 +2167,7 @@ seed_builtin_schemes:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:296
             t0 = mem64[stack + frame.l8]
             t0 += 52
             mem64[stack + frame.e0] = t0
@@ -1690,46 +2186,55 @@ seed_builtin_schemes:
             movi @t0, 4286227191
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:297
             a0 = mem64[stack + frame.l8]
             a1 = 0
             movi @a2, 4279571998
             movi @a3, 4282468456
             invoke set_ansi_pair
+        // @loc config.hydro:298
             a0 = mem64[stack + frame.l8]
             a1 = 1
             movi @a2, 4294407822
             movi @a3, 4294407822
             invoke set_ansi_pair
+        // @loc config.hydro:299
             a0 = mem64[stack + frame.l8]
             a1 = 2
             movi @a2, 4288597610
             movi @a3, 4288597610
             invoke set_ansi_pair
+        // @loc config.hydro:300
             a0 = mem64[stack + frame.l8]
             a1 = 3
             movi @a2, 4292915048
             movi @a3, 4292915048
             invoke set_ansi_pair
+        // @loc config.hydro:301
             a0 = mem64[stack + frame.l8]
             a1 = 4
             movi @a2, 4286227191
             movi @a3, 4286227191
             invoke set_ansi_pair
+        // @loc config.hydro:302
             a0 = mem64[stack + frame.l8]
             a1 = 5
             movi @a2, 4290484983
             movi @a3, 4290484983
             invoke set_ansi_pair
+        // @loc config.hydro:303
             a0 = mem64[stack + frame.l8]
             a1 = 6
             movi @a2, 4286435327
             movi @a3, 4286435327
             invoke set_ansi_pair
+        // @loc config.hydro:304
             a0 = mem64[stack + frame.l8]
             a1 = 7
             movi @a2, 4289311190
             movi @a3, 4290824949
             invoke set_ansi_pair
+        // @loc config.hydro:306
             t0 = mem64[stack + frame.l0]
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -1741,24 +2246,42 @@ seed_builtin_schemes:
         ret
     end
 
+// @hydro-local seed_profile p *ProfileDef config.hydro 309 1 0 0 8 7
+// @hydro-local seed_profile nm const*u8 config.hydro 309 1 1 0 8 7
+// @hydro-local seed_profile nlen u32 config.hydro 309 1 2 0 4 7
+// @hydro-local seed_profile sc const*u8 config.hydro 309 1 3 0 8 7
+// @hydro-local seed_profile slen u32 config.hydro 309 1 4 0 4 7
+// @hydro-local seed_profile cur u8 config.hydro 309 0 0 0 1 3
+// @loc config.hydro:309
 align 4
 seed_profile:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        if_abi win64_x64
+            mov @t0, [rsp + 40]
+            mov @t1, [rsp + 48]
+        elseif_arch x86_64
+            mov @t0, r8
+            mov @t1, r9
+        elseif_arch aarch64
+            mov @t0, x4
+            mov @t1, x5
+        end
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, e0: u64, e1: u64), align 16
+            t0:32 := t0:32
+            r_s4 := t0
+            t0 := t1
+            t0 = zext8(t0)
+            mem64[stack + frame.l5] = t0
             r_s0 := a0
             r_s1 := a1
             r_s2 := a2
             r_s2:32 := r_s2:32
             r_s3 := a3
-            r_s4 := a4
-            r_s4:32 := r_s4:32
-            t0 := a5
-            t0 = zext8(t0)
-            mem64[stack + frame.l5] = t0
+        // @loc config.hydro:310
             t0 := r_s0
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -1771,7 +2294,9 @@ seed_profile:
             a3 := r_s2
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s0] = t0
+        // @loc config.hydro:311
             t0 := r_s0
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -1784,11 +2309,15 @@ seed_profile:
             a3 := r_s4
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s0 + 1] = t0
+        // @loc config.hydro:312
             t0 = mem64[stack + frame.l5]
             mem8[r_s0 + 2] = t0
+        // @loc config.hydro:313
             t0 = 10
             mem8[r_s0 + 3] = t0
+        // @loc config.hydro:314
             t0 = 100
             mem32[r_s0 + 4] = t0
         .ret:
@@ -1796,35 +2325,48 @@ seed_profile:
         ret
     end
 
+// @hydro-local init_defaults cfg *TerminalConfig config.hydro 317 1 0 0 8 7
+// @loc config.hydro:317
 align 4
 init_defaults:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
-        frame save abi.lr, abi.s0, locals(e0: u64), align 16
+        frame save abi.lr, abi.s0, locals(e0: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc config.hydro:318
             a0 := r_s0
             invoke seed_builtin_schemes
+        // @loc config.hydro:319
             t0 = 0
             mem32[r_s0] = t0
+        // @loc config.hydro:320
             t0 = 0
             mem8[r_s0 + 12] = t0
+        // @loc config.hydro:321
             t0 = 1
             mem8[r_s0 + 13] = t0
+        // @loc config.hydro:322
             t0 = 1
             mem8[r_s0 + 14] = t0
+        // @loc config.hydro:323
             t0 = 0
             mem8[r_s0 + 15] = t0
+        // @loc config.hydro:324
             t0 = 1
             mem8[r_s0 + 16] = t0
+        // @loc config.hydro:325
             t0 = 1
             mem8[r_s0 + 17] = t0
+        // @loc config.hydro:326
             t0 = 0
             mem8[r_s0 + 18] = t0
+        // @loc config.hydro:327
             t0 = 0
             mem8[r_s0 + 19] = t0
+        // @loc config.hydro:329
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -1839,9 +2381,24 @@ init_defaults:
             a2 = 7
             addr.near @t0, _hstr_1717
             a3 := t0
-            a4 = 15
-            a5 = 0
+            t0 = 15
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:330
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -1856,9 +2413,24 @@ init_defaults:
             a2 = 10
             addr.near @t0, _hstr_1730
             a3 := t0
-            a4 = 16
-            a5 = 0
+            t0 = 16
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:331
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -1873,9 +2445,24 @@ init_defaults:
             a2 = 4
             addr.near @t0, _hstr_1743
             a3 := t0
-            a4 = 4
-            a5 = 1
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:332
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -1890,9 +2477,24 @@ init_defaults:
             a2 = 7
             addr.near @t0, _hstr_1756
             a3 := t0
-            a4 = 12
-            a5 = 0
+            t0 = 12
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:333
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -1907,9 +2509,24 @@ init_defaults:
             a2 = 5
             addr.near @t0, _hstr_1769
             a3 := t0
-            a4 = 15
-            a5 = 1
+            t0 = 15
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:334
             t0 = 5
             mem32[r_s0 + 4] = t0
         .ret:
@@ -1917,10 +2534,15 @@ init_defaults:
         ret
     end
 
+// @hydro-local find_scheme cfg const*TerminalConfig config.hydro 337 1 1 0 8 7
+// @hydro-local find_scheme name const*u8 config.hydro 337 1 2 0 8 7
+// @hydro-local find_scheme nlen u32 config.hydro 337 1 3 0 4 7
+// @hydro-local find_scheme i u32 config.hydro 338 1 0 0 4 6
+// @loc config.hydro:337
 align 4
 find_scheme:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
@@ -1929,12 +2551,15 @@ find_scheme:
             r_s2 := a1
             r_s3 := a2
             r_s3:32 := r_s3:32
+        // @loc config.hydro:338
             r_s0 = 0
+        // @loc config.hydro:339
             .L21:
             t0 = mem32[r_s1 + 8]
             if r_s0 >=u t0 then
                 goto .L22
             end
+        // @loc config.hydro:340
             t0 := r_s1
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -1965,14 +2590,17 @@ find_scheme:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:341
             t0 := r_s0
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:343
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L21
             .L22:
+        // @loc config.hydro:345
             t0 = 0
             r0 := t0
         .ret:
@@ -1980,10 +2608,15 @@ find_scheme:
         ret
     end
 
+// @hydro-local find_profile cfg const*TerminalConfig config.hydro 348 1 1 0 8 7
+// @hydro-local find_profile name const*u8 config.hydro 348 1 2 0 8 7
+// @hydro-local find_profile nlen u32 config.hydro 348 1 3 0 4 7
+// @hydro-local find_profile i u32 config.hydro 349 1 0 0 4 6
+// @loc config.hydro:348
 align 4
 find_profile:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
@@ -1992,12 +2625,15 @@ find_profile:
             r_s2 := a1
             r_s3 := a2
             r_s3:32 := r_s3:32
+        // @loc config.hydro:349
             r_s0 = 0
+        // @loc config.hydro:350
             .L23:
             t0 = mem32[r_s1 + 4]
             if r_s0 >=u t0 then
                 goto .L24
             end
+        // @loc config.hydro:351
             t0 := r_s1
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2028,15 +2664,18 @@ find_profile:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:352
             t0 := r_s0
             t0 = sext32(t0)
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:354
             r_s0 += 1
             r_s0:32 := r_s0:32
             goto .L23
             .L24:
+        // @loc config.hydro:356
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
@@ -2046,27 +2685,34 @@ find_profile:
         ret
     end
 
+// @hydro-local active_scheme_idx cfg const*TerminalConfig config.hydro 359 1 0 0 8 7
+// @hydro-local active_scheme_idx pi u32 config.hydro 361 1 1 0 4 6
+// @loc config.hydro:359
 align 4
 active_scheme_idx:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
             r_s0 := a0
+        // @loc config.hydro:360
             t0 = mem32[r_s0 + 4]
             if t0 == 0 then
             t0 = 0
             r0 := t0
             goto .ret
             end
+        // @loc config.hydro:361
             t0 = mem32[r_s0]
             r_s1 := t0
+        // @loc config.hydro:362
             t0 = mem32[r_s0 + 4]
             if r_s1 >=u t0 then
             r_s1 = 0
             end
+        // @loc config.hydro:363
             a0 := r_s0
             t0 := r_s0
             t0 += 20
@@ -2099,10 +2745,15 @@ active_scheme_idx:
         ret
     end
 
+// @hydro-local set_active_profile_scheme cfg *TerminalConfig config.hydro 366 1 0 0 8 7
+// @hydro-local set_active_profile_scheme scheme_idx u32 config.hydro 366 1 2 0 4 7
+// @hydro-local set_active_profile_scheme pi u32 config.hydro 368 1 1 0 4 6
+// @hydro-local set_active_profile_scheme s const*ColorSchemeDef config.hydro 370 1 3 0 8 6
+// @loc config.hydro:366
 align 4
 set_active_profile_scheme:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
@@ -2110,6 +2761,7 @@ set_active_profile_scheme:
             r_s0 := a0
             r_s2 := a1
             r_s2:32 := r_s2:32
+        // @loc config.hydro:367
             t0 = mem32[r_s0 + 8]
             if r_s2 >=u t0 then
                 goto .L26
@@ -2121,12 +2773,15 @@ set_active_profile_scheme:
             .L26:
             goto .ret
             .L25:
+        // @loc config.hydro:368
             t0 = mem32[r_s0]
             r_s1 := t0
+        // @loc config.hydro:369
             t0 = mem32[r_s0 + 4]
             if r_s1 >=u t0 then
             r_s1 = 0
             end
+        // @loc config.hydro:370
             t0 := r_s0
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -2136,6 +2791,7 @@ set_active_profile_scheme:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s3 := t0
+        // @loc config.hydro:371
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2173,6 +2829,7 @@ set_active_profile_scheme:
             a3 := t0
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
         .ret:
@@ -2180,15 +2837,22 @@ set_active_profile_scheme:
         ret
     end
 
+// @hydro-local duplicate_active_profile cfg *TerminalConfig config.hydro 374 1 0 0 8 7
+// @hydro-local duplicate_active_profile src_i u32 config.hydro 376 1 2 0 4 6
+// @hydro-local duplicate_active_profile dst_i u32 config.hydro 378 1 1 0 4 6
+// @hydro-local duplicate_active_profile nbuf [24]u8 config.hydro 381 0 0 0 24 2
+// @hydro-local duplicate_active_profile np u32 config.hydro 382 1 3 0 4 6
+// @loc config.hydro:374
 align 4
 duplicate_active_profile:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l3: u8[24], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l3: u8[24], e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc config.hydro:375
             t0 = mem32[r_s0 + 4]
             if t0 >=u 12 then
                 goto .L28
@@ -2204,14 +2868,18 @@ duplicate_active_profile:
             r0 := t0
             goto .ret
             .L27:
+        // @loc config.hydro:376
             t0 = mem32[r_s0]
             r_s2 := t0
+        // @loc config.hydro:377
             t0 = mem32[r_s0 + 4]
             if r_s2 >=u t0 then
             r_s2 = 0
             end
+        // @loc config.hydro:378
             t0 = mem32[r_s0 + 4]
             r_s1 := t0
+        // @loc config.hydro:379
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2231,6 +2899,8 @@ duplicate_active_profile:
             t0 += t1
             a1 := t0
             invoke copy_profile
+        // @loc config.hydro:381
+        // @loc config.hydro:382
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2241,10 +2911,19 @@ duplicate_active_profile:
             a2 = 22
             addr.near @t0, _hstr_2051
             a3 := t0
-            a4 = 7
+            t0 = 7
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s3 := t0
+        // @loc config.hydro:383
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2259,7 +2938,9 @@ duplicate_active_profile:
             a3 := t0
             invoke append_u32
             t0 := r0
+            t0:32 := t0:32
             r_s3 := t0
+        // @loc config.hydro:384
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2293,8 +2974,10 @@ duplicate_active_profile:
             a3 := r_s3
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:385
             t0 := r_s0
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -2303,8 +2986,10 @@ duplicate_active_profile:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:386
             t0 := r_s1
             mem32[r_s0] = t0
+        // @loc config.hydro:387
             t0 := r_s1
             t0 = sext32(t0)
             r0 := t0
@@ -2313,10 +2998,14 @@ duplicate_active_profile:
         ret
     end
 
+// @hydro-local delete_profile_at cfg *TerminalConfig config.hydro 390 1 0 0 8 7
+// @hydro-local delete_profile_at idx u32 config.hydro 390 1 2 0 4 7
+// @hydro-local delete_profile_at i u32 config.hydro 392 1 1 0 4 6
+// @loc config.hydro:390
 align 4
 delete_profile_at:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
@@ -2324,6 +3013,7 @@ delete_profile_at:
             r_s0 := a0
             r_s2 := a1
             r_s2:32 := r_s2:32
+        // @loc config.hydro:391
             t0 = mem32[r_s0 + 4]
             if t0 <=u 1 then
                 goto .L30
@@ -2337,7 +3027,9 @@ delete_profile_at:
             r0 := t0
             goto .ret
             .L29:
+        // @loc config.hydro:392
             r_s1 := r_s2
+        // @loc config.hydro:393
             .L31:
             t0 := r_s1
             t0 += 1
@@ -2349,6 +3041,7 @@ delete_profile_at:
             if t0 >=u t1 then
                 goto .L32
             end
+        // @loc config.hydro:394
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2370,10 +3063,12 @@ delete_profile_at:
             t0 += t1
             a1 := t0
             invoke copy_profile
+        // @loc config.hydro:395
             r_s1 += 1
             r_s1:32 := r_s1:32
             goto .L31
             .L32:
+        // @loc config.hydro:397
             t0 := r_s0
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -2382,22 +3077,27 @@ delete_profile_at:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:398
             t0 = mem32[r_s0]
             if t0 == r_s2 then
+        // @loc config.hydro:399
             t0 = mem32[r_s0]
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 4]
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
+        // @loc config.hydro:400
             t0 = mem32[r_s0 + 4]
             t0 -= 1
             t0:32 := t0:32
             mem32[r_s0] = t0
             end
             else
+        // @loc config.hydro:402
             t0 = mem32[r_s0]
             if t0 >u r_s2 then
+        // @loc config.hydro:403
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem32[t0]
@@ -2407,6 +3107,7 @@ delete_profile_at:
             mem32[t1] = t0
             end
             end
+        // @loc config.hydro:405
             t0 = 1
             r0 := t0
         .ret:
@@ -2414,21 +3115,27 @@ delete_profile_at:
         ret
     end
 
+// @hydro-local delete_active_profile cfg *TerminalConfig config.hydro 408 1 0 0 8 7
+// @hydro-local delete_active_profile idx u32 config.hydro 409 1 1 0 4 6
+// @loc config.hydro:408
 align 4
 delete_active_profile:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
             r_s0 := a0
+        // @loc config.hydro:409
             t0 = mem32[r_s0]
             r_s1 := t0
+        // @loc config.hydro:410
             t0 = mem32[r_s0 + 4]
             if r_s1 >=u t0 then
             r_s1 = 0
             end
+        // @loc config.hydro:411
             a0 := r_s0
             a1 := r_s1
             invoke delete_profile_at
@@ -2437,10 +3144,16 @@ delete_active_profile:
         ret
     end
 
+// @hydro-local parse_ansi_key kp const*u8 config.hydro 414 1 0 0 8 7
+// @hydro-local parse_ansi_key kl u32 config.hydro 414 1 2 0 4 7
+// @hydro-local parse_ansi_key d0 u8 config.hydro 420 1 3 0 1 6
+// @hydro-local parse_ansi_key v i32 config.hydro 422 1 1 0 4 6
+// @hydro-local parse_ansi_key d1 u8 config.hydro 424 1 4 0 1 6
+// @loc config.hydro:414
 align 4
 parse_ansi_key:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
@@ -2448,6 +3161,7 @@ parse_ansi_key:
             r_s0 := a0
             r_s2 := a1
             r_s2:32 := r_s2:32
+        // @loc config.hydro:416
             if r_s2 <u 5 then
                 goto .L34
             end
@@ -2461,10 +3175,12 @@ parse_ansi_key:
             r0 := t0
             goto .ret
             .L33:
+        // @loc config.hydro:417
             t0 = mem8[r_s0]
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             mem64[stack + frame.e0] = t0
             t0 = 97
             t0 = zext8(t0)
@@ -2477,6 +3193,7 @@ parse_ansi_key:
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             mem64[stack + frame.e0] = t0
             t0 = 110
             t0 = zext8(t0)
@@ -2489,6 +3206,7 @@ parse_ansi_key:
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             mem64[stack + frame.e0] = t0
             t0 = 115
             t0 = zext8(t0)
@@ -2501,6 +3219,7 @@ parse_ansi_key:
             a0 := t0
             invoke lower_b
             t0 := r0
+            t0 = zext8(t0)
             mem64[stack + frame.e0] = t0
             t0 = 105
             t0 = zext8(t0)
@@ -2510,14 +3229,17 @@ parse_ansi_key:
                 goto .L35
             end
             .L36:
+        // @loc config.hydro:418
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .ret
             .L35:
+        // @loc config.hydro:420
             t0 = mem8[r_s0 + 4]
             r_s3 := t0
+        // @loc config.hydro:421
             t0 = 48
             t0 = zext8(t0)
             if r_s3 <u t0 then
@@ -2535,6 +3257,7 @@ parse_ansi_key:
             r0 := t0
             goto .ret
             .L37:
+        // @loc config.hydro:422
             t0 := r_s3
             mem64[stack + frame.e0] = t0
             t0 = 48
@@ -2545,9 +3268,12 @@ parse_ansi_key:
             t0 = zext8(t0)
             t0 = sext32(t0)
             r_s1 := t0
+        // @loc config.hydro:423
             if r_s2 == 6 then
+        // @loc config.hydro:424
             t0 = mem8[r_s0 + 5]
             r_s4 := t0
+        // @loc config.hydro:425
             t0 = 48
             t0 = zext8(t0)
             if r_s4 <u t0 then
@@ -2565,6 +3291,7 @@ parse_ansi_key:
             r0 := t0
             goto .ret
             .L39:
+        // @loc config.hydro:426
             t0 := r_s1
             t1 = 10
             t0 *= t1
@@ -2585,6 +3312,7 @@ parse_ansi_key:
             t0 = sext32(t0)
             r_s1 := t0
             end
+        // @loc config.hydro:428
             if r_s1 <s 0 then
                 goto .L42
             end
@@ -2598,6 +3326,7 @@ parse_ansi_key:
             r0 := t0
             goto .ret
             .L41:
+        // @loc config.hydro:429
             t0 := r_s1
             r0 := t0
         .ret:
@@ -2605,21 +3334,55 @@ parse_ansi_key:
         ret
     end
 
+// @hydro-local parse_toml cfg *TerminalConfig config.hydro 432 1 0 0 8 7
+// @hydro-local parse_toml src const*u8 config.hydro 432 0 0 0 8 3
+// @hydro-local parse_toml slen u32 config.hydro 432 0 0 8 4 3
+// @hydro-local parse_toml p toml.TomlParser config.hydro 436 0 0 16 32 2
+// @hydro-local parse_toml ev toml.TomlEvent config.hydro 437 0 0 48 56 2
+// @hydro-local parse_toml sec u32 config.hydro 440 0 0 104 4 2
+// @hydro-local parse_toml saw_profiles bool config.hydro 441 0 0 112 1 2
+// @hydro-local parse_toml cur_pi i32 config.hydro 442 0 0 120 4 2
+// @hydro-local parse_toml cur_si i32 config.hydro 443 0 0 128 4 2
+// @hydro-local parse_toml active_name [24]u8 config.hydro 444 0 0 136 24 2
+// @hydro-local parse_toml active_name_len u32 config.hydro 445 0 0 160 4 2
+// @hydro-local parse_toml unesc [64]u8 config.hydro 446 0 0 168 64 2
+// @hydro-local parse_toml kind i64 config.hydro 449 0 0 232 8 2
+// @hydro-local parse_toml kp const*u8 config.hydro 451 1 1 0 8 6
+// @hydro-local parse_toml kl u32 config.hydro 452 1 2 0 4 6
+// @hydro-local parse_toml ds *ColorSchemeDef config.hydro 473 0 0 240 8 2
+// @hydro-local parse_toml b0 const*ColorSchemeDef config.hydro 474 0 0 248 8 2
+// @hydro-local parse_toml ci u32 config.hydro 482 1 3 0 4 6
+// @hydro-local parse_toml vp const*u8 config.hydro 492 0 0 256 8 2
+// @hydro-local parse_toml vl u32 config.hydro 493 0 0 264 4 2
+// @hydro-local parse_toml ulen usize config.hydro 494 0 0 272 8 2
+// @hydro-local parse_toml uok bool config.hydro 494 0 0 280 1 2
+// @hydro-local parse_toml sp const*u8 config.hydro 495 0 0 288 8 2
+// @hydro-local parse_toml sl u32 config.hydro 496 0 0 296 4 2
+// @hydro-local parse_toml pr *ProfileDef config.hydro 504 0 0 304 8 2
+// @hydro-local parse_toml sc *ColorSchemeDef config.hydro 515 1 4 0 8 6
+// @hydro-local parse_toml aidx i32 config.hydro 530 0 0 312 4 2
+// @hydro-local parse_toml iv i64 config.hydro 537 0 0 320 8 2
+// @hydro-local parse_toml pr *ProfileDef config.hydro 539 0 0 328 8 2
+// @hydro-local parse_toml b u8 config.hydro 551 0 0 336 1 2
+// @hydro-local parse_toml found i32 config.hydro 574 0 0 344 4 2
+// @loc config.hydro:432
 align 4
 parse_toml:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u8[32], l4: u8[56], l5: u64, l6: u64, l7: u64, l8: u64, l9: u8[24], l10: u64, l11: u8[64], l12: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u8[32], l4: u8[56], l5: u64, l6: u64, l7: u64, l8: u64, l9: u8[24], l10: u64, l11: u8[64], l12: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             t0 := a2
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
+        // @loc config.hydro:433
             a0 := r_s0
             invoke init_defaults
+        // @loc config.hydro:434
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
                 goto .L44
@@ -2631,31 +3394,39 @@ parse_toml:
             .L44:
             goto .ret
             .L43:
+        // @loc config.hydro:436
+        // @loc config.hydro:437
+        // @loc config.hydro:438
             addr_stack @t0, frame.l3
             a0 := t0
             a1 = mem64[stack + frame.l1]
             t0 = mem64[stack + frame.l2]
             a2 := t0
             invoke toml.init
+        // @loc config.hydro:440
             t0 = 0
             mem64[stack + frame.l5] = t0
+        // @loc config.hydro:441
             t0 = 0
             mem64[stack + frame.l6] = t0
+        // @loc config.hydro:442
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
+        // @loc config.hydro:443
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l8] = t0
+        // @loc config.hydro:444
+        // @loc config.hydro:445
             t0 = 0
             mem64[stack + frame.l10] = t0
+        // @loc config.hydro:446
+        // @loc config.hydro:448
             .L45:
-            t0 = 1
-            if t0 == 0 then
-                goto .L46
-            end
+        // @loc config.hydro:449
             addr_stack @t0, frame.l3
             a0 := t0
             addr_stack @t0, frame.l4
@@ -2663,6 +3434,7 @@ parse_toml:
             invoke toml.next
             t0 := r0
             mem64[stack + frame.l12] = t0
+        // @loc config.hydro:450
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2682,13 +3454,16 @@ parse_toml:
             .L48:
             goto .L46
             .L47:
+        // @loc config.hydro:451
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 16]
             r_s1 := t0
+        // @loc config.hydro:452
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 24]
             t0:32 := t0:32
             r_s2 := t0
+        // @loc config.hydro:454
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = 5
@@ -2706,6 +3481,7 @@ parse_toml:
                 goto .L49
             end
             .L50:
+        // @loc config.hydro:455
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2484
@@ -2714,22 +3490,29 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:456
             t0 = 1
             mem64[stack + frame.l5] = t0
+        // @loc config.hydro:457
             t0 = mem64[stack + frame.l6]
             if t0 ~= 0 then
                 goto .L51
             end
+        // @loc config.hydro:458
             t0 = 1
             mem64[stack + frame.l6] = t0
+        // @loc config.hydro:459
             t0 = 0
             mem32[r_s0 + 4] = t0
             .L51:
+        // @loc config.hydro:461
             t0 = mem32[r_s0 + 4]
             if t0 <u 12 then
+        // @loc config.hydro:462
             t0 = mem32[r_s0 + 4]
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
+        // @loc config.hydro:463
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2744,9 +3527,24 @@ parse_toml:
             a2 = 7
             addr.near @t0, _hstr_2522
             a3 := t0
-            a4 = 15
-            a5 = 0
+            t0 = 15
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:464
             t0 := r_s0
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -2756,12 +3554,14 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             else
+        // @loc config.hydro:466
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
             end
             else
+        // @loc config.hydro:468
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2540
@@ -2770,13 +3570,17 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:469
             t0 = 2
             mem64[stack + frame.l5] = t0
+        // @loc config.hydro:470
             t0 = mem32[r_s0 + 8]
             if t0 <u 16 then
+        // @loc config.hydro:471
             t0 = mem32[r_s0 + 8]
             t0 = sext32(t0)
             mem64[stack + frame.l8] = t0
+        // @loc config.hydro:473
             t0 := r_s0
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -2786,6 +3590,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l15] = t0
+        // @loc config.hydro:474
             t0 := r_s0
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -2795,6 +3600,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l16] = t0
+        // @loc config.hydro:475
             t0 = mem64[stack + frame.l15]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l15]
@@ -2810,8 +3616,10 @@ parse_toml:
             a3 = 6
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:476
             t0 = mem64[stack + frame.l15]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -2828,20 +3636,24 @@ parse_toml:
             a3 = 6
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:477
             t0 = mem64[stack + frame.l15]
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:478
             t0 = mem64[stack + frame.l15]
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc config.hydro:479
             t0 = mem64[stack + frame.l15]
             t0 += 52
             mem64[stack + frame.e0] = t0
@@ -2849,6 +3661,7 @@ parse_toml:
             t0 = mem32[t0 + 52]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:480
             t0 = mem64[stack + frame.l15]
             t0 += 56
             mem64[stack + frame.e0] = t0
@@ -2856,6 +3669,7 @@ parse_toml:
             t0 = mem32[t0 + 56]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:481
             t0 = mem64[stack + frame.l15]
             t0 += 60
             mem64[stack + frame.e0] = t0
@@ -2863,7 +3677,9 @@ parse_toml:
             t0 = mem32[t0 + 60]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc config.hydro:482
             r_s3 = 0
+        // @loc config.hydro:483
             .L52:
             if r_s3 >=u 16 then
                 goto .L53
@@ -2890,6 +3706,7 @@ parse_toml:
             r_s3:32 := r_s3:32
             goto .L52
             .L53:
+        // @loc config.hydro:484
             t0 := r_s0
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -2899,31 +3716,37 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             else
+        // @loc config.hydro:486
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l8] = t0
             end
             else
+        // @loc config.hydro:489
             t0 = 0
             mem64[stack + frame.l5] = t0
             end
             end
             goto .L54
             .L49:
+        // @loc config.hydro:491
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
+        // @loc config.hydro:492
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 32]
             mem64[stack + frame.l18] = t0
+        // @loc config.hydro:493
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 40]
             t0:32 := t0:32
             mem64[stack + frame.l19] = t0
+        // @loc config.hydro:494
             a0 = mem64[stack + frame.l18]
             t0 = mem64[stack + frame.l19]
             a1 := t0
@@ -2937,10 +3760,13 @@ parse_toml:
             invoke toml.unescape
             mem64[stack + frame.l20] = r0
             mem64[stack + frame.l21] = r1
+        // @loc config.hydro:495
             t0 = mem64[stack + frame.l18]
             mem64[stack + frame.l22] = t0
+        // @loc config.hydro:496
             t0 = mem64[stack + frame.l19]
             mem64[stack + frame.l23] = t0
+        // @loc config.hydro:497
             t0 = mem64[stack + frame.l21]
             if t0 ~= 0 then
             addr_stack @t0, frame.l11
@@ -2953,8 +3779,10 @@ parse_toml:
             t0:32 := t0:32
             mem64[stack + frame.l23] = t0
             end
+        // @loc config.hydro:499
             t0 = mem64[stack + frame.l5]
             if t0 == 0 then
+        // @loc config.hydro:500
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2723
@@ -2963,6 +3791,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:501
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2974,10 +3803,12 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t0:32 := t0:32
             mem64[stack + frame.l10] = t0
             end
             else
+        // @loc config.hydro:503
             t0 = mem64[stack + frame.l5]
             if t0 ~= 1 then
                 goto .L55
@@ -2986,6 +3817,7 @@ parse_toml:
             if t0 <s 0 then
                 goto .L55
             end
+        // @loc config.hydro:504
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -2996,6 +3828,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l24] = t0
+        // @loc config.hydro:505
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2762
@@ -3004,6 +3837,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:506
             t0 = mem64[stack + frame.l24]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l24]
@@ -3018,9 +3852,11 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             else
+        // @loc config.hydro:507
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2782
@@ -3029,6 +3865,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:508
             t0 = mem64[stack + frame.l24]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -3044,9 +3881,11 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             else
+        // @loc config.hydro:509
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2802
@@ -3055,6 +3894,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:510
             a0 = mem64[stack + frame.l22]
             a1 = mem64[stack + frame.l23]
             addr.near @t0, _hstr_2809
@@ -3070,6 +3910,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             else
+        // @loc config.hydro:511
             a0 = mem64[stack + frame.l22]
             a1 = mem64[stack + frame.l23]
             addr.near @t0, _hstr_2820
@@ -3085,6 +3926,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             else
+        // @loc config.hydro:512
             t0 = mem64[stack + frame.l24]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -3098,6 +3940,7 @@ parse_toml:
             end
             goto .L56
             .L55:
+        // @loc config.hydro:514
             t0 = mem64[stack + frame.l5]
             if t0 ~= 2 then
                 goto .L57
@@ -3106,6 +3949,7 @@ parse_toml:
             if t0 <s 0 then
                 goto .L57
             end
+        // @loc config.hydro:515
             t0 := r_s0
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -3116,6 +3960,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s4 := t0
+        // @loc config.hydro:516
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2859
@@ -3124,6 +3969,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:517
             t0 := r_s4
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -3136,7 +3982,9 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s4] = t0
+        // @loc config.hydro:518
             t0 := r_s4
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3153,6 +4001,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:519
             t0 := r_s4
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3165,9 +4014,11 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s4 + 1] = t0
             end
             else
+        // @loc config.hydro:521
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2907
@@ -3176,6 +4027,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:522
             t0 := r_s4
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3188,8 +4040,10 @@ parse_toml:
             a3 = mem64[stack + frame.l23]
             invoke copy_str
             t0 := r0
+            t0 = zext8(t0)
             mem8[r_s4 + 1] = t0
             else
+        // @loc config.hydro:523
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2927
@@ -3198,14 +4052,17 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:524
             a0 = mem64[stack + frame.l22]
             a1 = mem64[stack + frame.l23]
             t0 = mem32[r_s4 + 52]
             a2 := t0
             invoke parse_hex_color
             t0 := r0
+            t0:32 := t0:32
             mem32[r_s4 + 52] = t0
             else
+        // @loc config.hydro:525
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2943
@@ -3214,14 +4071,17 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:526
             a0 = mem64[stack + frame.l22]
             a1 = mem64[stack + frame.l23]
             t0 = mem32[r_s4 + 56]
             a2 := t0
             invoke parse_hex_color
             t0 := r0
+            t0:32 := t0:32
             mem32[r_s4 + 56] = t0
             else
+        // @loc config.hydro:527
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_2959
@@ -3230,21 +4090,27 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:528
             a0 = mem64[stack + frame.l22]
             a1 = mem64[stack + frame.l23]
             t0 = mem32[r_s4 + 60]
             a2 := t0
             invoke parse_hex_color
             t0 := r0
+            t0:32 := t0:32
             mem32[r_s4 + 60] = t0
             else
+        // @loc config.hydro:530
             a0 := r_s1
             a1 := r_s2
             invoke parse_ansi_key
             t0 := r0
+            t0 = sext32(t0)
             mem64[stack + frame.l26] = t0
+        // @loc config.hydro:531
             t0 = mem64[stack + frame.l26]
             if t0 >=s 0 then
+        // @loc config.hydro:532
             t0 := r_s4
             t0 += 64
             mem64[stack + frame.e0] = t0
@@ -3268,6 +4134,7 @@ parse_toml:
             a2 := t0
             invoke parse_hex_color
             t0 := r0
+            t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
@@ -3280,15 +4147,18 @@ parse_toml:
             .L56:
             end
             else
+        // @loc config.hydro:536
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
+        // @loc config.hydro:537
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 48]
             mem64[stack + frame.l27] = t0
+        // @loc config.hydro:538
             t0 = mem64[stack + frame.l5]
             if t0 ~= 1 then
                 goto .L58
@@ -3297,6 +4167,7 @@ parse_toml:
             if t0 <s 0 then
                 goto .L58
             end
+        // @loc config.hydro:539
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -3307,6 +4178,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l28] = t0
+        // @loc config.hydro:540
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3041
@@ -3315,16 +4187,19 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:541
             t0 = mem64[stack + frame.l27]
             if t0 <s 50 then
             t0 = 50
             mem64[stack + frame.l27] = t0
             end
+        // @loc config.hydro:542
             t0 = mem64[stack + frame.l27]
             if t0 >s 250 then
             t0 = 250
             mem64[stack + frame.l27] = t0
             end
+        // @loc config.hydro:543
             t0 = mem64[stack + frame.l28]
             t0 += 4
             mem64[stack + frame.e0] = t0
@@ -3333,6 +4208,7 @@ parse_toml:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             else
+        // @loc config.hydro:544
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3070
@@ -3341,16 +4217,19 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:545
             t0 = mem64[stack + frame.l27]
             if t0 <s 4 then
             t0 = 4
             mem64[stack + frame.l27] = t0
             end
+        // @loc config.hydro:546
             t0 = mem64[stack + frame.l27]
             if t0 >s 24 then
             t0 = 24
             mem64[stack + frame.l27] = t0
             end
+        // @loc config.hydro:547
             t0 = mem64[stack + frame.l28]
             t0 += 3
             mem64[stack + frame.e0] = t0
@@ -3362,22 +4241,27 @@ parse_toml:
             end
             .L58:
             else
+        // @loc config.hydro:550
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
+        // @loc config.hydro:551
             t0 = 0
             mem64[stack + frame.l29] = t0
+        // @loc config.hydro:552
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 48]
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l29] = t0
             end
+        // @loc config.hydro:553
             t0 = mem64[stack + frame.l5]
             if t0 == 0 then
+        // @loc config.hydro:554
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3125
@@ -3389,6 +4273,7 @@ parse_toml:
             t0 = mem64[stack + frame.l29]
             mem8[r_s0 + 12] = t0
             else
+        // @loc config.hydro:555
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3136
@@ -3400,6 +4285,7 @@ parse_toml:
             t0 = mem64[stack + frame.l29]
             mem8[r_s0 + 13] = t0
             else
+        // @loc config.hydro:556
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3147
@@ -3411,6 +4297,7 @@ parse_toml:
             t0 = mem64[stack + frame.l29]
             mem8[r_s0 + 14] = t0
             else
+        // @loc config.hydro:557
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3158
@@ -3422,6 +4309,7 @@ parse_toml:
             t0 = mem64[stack + frame.l29]
             mem8[r_s0 + 15] = t0
             else
+        // @loc config.hydro:558
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3169
@@ -3433,6 +4321,7 @@ parse_toml:
             t0 = mem64[stack + frame.l29]
             mem8[r_s0 + 16] = t0
             else
+        // @loc config.hydro:559
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3180
@@ -3450,6 +4339,7 @@ parse_toml:
             end
             end
             else
+        // @loc config.hydro:561
             t0 = mem64[stack + frame.l5]
             if t0 ~= 2 then
                 goto .L59
@@ -3458,6 +4348,7 @@ parse_toml:
             if t0 <s 0 then
                 goto .L59
             end
+        // @loc config.hydro:562
             a0 := r_s1
             a1 := r_s2
             addr.near @t0, _hstr_3205
@@ -3466,6 +4357,7 @@ parse_toml:
             invoke str_eq_ci
             t0 := r0
             if t0 ~= 0 then
+        // @loc config.hydro:563
             t0 := r_s0
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -3489,8 +4381,10 @@ parse_toml:
             .L54:
             goto .L45
             .L46:
+        // @loc config.hydro:569
             t0 = mem32[r_s0 + 4]
             if t0 == 0 then
+        // @loc config.hydro:570
             t0 := r_s0
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -3505,14 +4399,31 @@ parse_toml:
             a2 = 7
             addr.near @t0, _hstr_3239
             a3 := t0
-            a4 = 15
-            a5 = 0
+            t0 = 15
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke seed_profile
+        // @loc config.hydro:571
             t0 = 1
             mem32[r_s0 + 4] = t0
             end
+        // @loc config.hydro:573
             t0 = mem64[stack + frame.l10]
             if t0 >u 0 then
+        // @loc config.hydro:574
             a0 := r_s0
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
@@ -3523,7 +4434,9 @@ parse_toml:
             a2 = mem64[stack + frame.l10]
             invoke find_profile
             t0 := r0
+            t0 = sext32(t0)
             mem64[stack + frame.l30] = t0
+        // @loc config.hydro:575
             t0 = mem64[stack + frame.l30]
             if t0 >=s 0 then
             t0 = mem64[stack + frame.l30]
@@ -3534,6 +4447,7 @@ parse_toml:
             mem32[r_s0] = t0
             end
             else
+        // @loc config.hydro:577
             t0 = 0
             mem32[r_s0] = t0
             end
@@ -3542,31 +4456,54 @@ parse_toml:
         ret
     end
 
+// @hydro-local format_toml cfg const*TerminalConfig config.hydro 581 0 0 0 8 3
+// @hydro-local format_toml dst *u8 config.hydro 581 1 1 0 8 7
+// @hydro-local format_toml cap u32 config.hydro 581 1 2 0 4 7
+// @hydro-local format_toml p u32 config.hydro 582 1 0 0 4 6
+// @hydro-local format_toml ap u32 config.hydro 584 0 0 8 4 2
+// @hydro-local format_toml i u32 config.hydro 604 0 0 16 4 2
+// @hydro-local format_toml pr const*ProfileDef config.hydro 606 0 0 24 8 2
+// @hydro-local format_toml si u32 config.hydro 624 0 0 32 4 2
+// @hydro-local format_toml sc const*ColorSchemeDef config.hydro 626 1 4 0 8 6
+// @hydro-local format_toml ai u32 config.hydro 640 1 3 0 4 6
+// @loc config.hydro:581
 align 4
 format_toml:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l4: u64, l5: u64, l6: u64, l7: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l4: u64, l5: u64, l6: u64, l7: u64, e0: u64), outargs 48, align 16
             mem64[stack + frame.l0] = a0
             r_s1 := a1
             r_s2 := a2
             r_s2:32 := r_s2:32
+        // @loc config.hydro:582
             r_s0 = 0
+        // @loc config.hydro:583
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3304
             a3 := t0
-            a4 = 59
+            t0 = 59
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:584
             t0 = mem64[stack + frame.l0]
             t0 = mem32[t0]
             mem64[stack + frame.l4] = t0
+        // @loc config.hydro:585
             t0 = mem64[stack + frame.l4]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l0]
@@ -3577,9 +4514,11 @@ format_toml:
             t0 = 0
             mem64[stack + frame.l4] = t0
             end
+        // @loc config.hydro:586
             t0 = mem64[stack + frame.l0]
             t0 = mem32[t0 + 4]
             if t0 >u 0 then
+        // @loc config.hydro:587
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3607,30 +4546,56 @@ format_toml:
             t0 += t1
             t0 = mem8[t0]
             t0:32 := t0:32
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
             else
+        // @loc config.hydro:589
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3354
             a3 := t0
-            a4 = 7
+            t0 = 7
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
             end
+        // @loc config.hydro:591
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3364
             a3 := t0
-            a4 = 24
+            t0 = 24
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:592
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3639,16 +4604,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:593
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3382
             a3 := t0
-            a4 = 22
+            t0 = 22
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:594
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3657,16 +4633,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:595
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3400
             a3 := t0
-            a4 = 21
+            t0 = 21
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:596
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3675,16 +4662,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:597
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3418
             a3 := t0
-            a4 = 21
+            t0 = 21
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:598
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3693,16 +4691,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:599
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3436
             a3 := t0
-            a4 = 20
+            t0 = 20
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:600
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3711,16 +4720,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:601
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3454
             a3 := t0
-            a4 = 18
+            t0 = 18
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:602
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3729,9 +4749,12 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:604
             t0 = 0
             mem64[stack + frame.l5] = t0
+        // @loc config.hydro:605
             .L60:
             t0 = mem64[stack + frame.l5]
             mem64[stack + frame.e0] = t0
@@ -3742,6 +4765,7 @@ format_toml:
             if t0 >=u t1 then
                 goto .L61
             end
+        // @loc config.hydro:606
             t0 = mem64[stack + frame.l0]
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -3751,15 +4775,25 @@ format_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l6] = t0
+        // @loc config.hydro:607
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3488
             a3 := t0
-            a4 = 22
+            t0 = 22
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:608
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3773,19 +4807,36 @@ format_toml:
             t0 = mem64[stack + frame.l6]
             t0 = mem8[t0]
             t0:32 := t0:32
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:609
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3513
             a3 := t0
-            a4 = 12
+            t0 = 12
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:610
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3799,19 +4850,36 @@ format_toml:
             t0 = mem64[stack + frame.l6]
             t0 = mem8[t0 + 1]
             t0:32 := t0:32
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:611
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3538
             a3 := t0
-            a4 = 18
+            t0 = 18
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:612
             t0 = mem64[stack + frame.l6]
             t0 = mem8[t0 + 2]
             if t0 == 1 then
@@ -3820,11 +4888,20 @@ format_toml:
             a2 := r_s2
             addr.near @t0, _hstr_3552
             a3 := t0
-            a4 = 5
+            t0 = 5
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
             else
+        // @loc config.hydro:613
             t0 = mem64[stack + frame.l6]
             t0 = mem8[t0 + 2]
             if t0 == 2 then
@@ -3833,31 +4910,58 @@ format_toml:
             a2 := r_s2
             addr.near @t0, _hstr_3566
             a3 := t0
-            a4 = 9
+            t0 = 9
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
             else
+        // @loc config.hydro:614
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3576
             a3 := t0
-            a4 = 5
+            t0 = 5
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
             end
             end
+        // @loc config.hydro:615
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3587
             a3 := t0
-            a4 = 18
+            t0 = 18
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:616
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3866,16 +4970,27 @@ format_toml:
             a3 := t0
             invoke append_u32
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:617
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3605
             a3 := t0
-            a4 = 14
+            t0 = 14
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:618
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3885,24 +5000,37 @@ format_toml:
             a3 := t0
             invoke append_u32
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:619
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3625
             a3 := t0
-            a4 = 1
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:620
             t0 = mem64[stack + frame.l5]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l5] = t0
             goto .L60
             .L61:
+        // @loc config.hydro:624
             t0 = 8
             mem64[stack + frame.l7] = t0
+        // @loc config.hydro:625
             .L62:
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
@@ -3913,6 +5041,7 @@ format_toml:
             if t0 >=u t1 then
                 goto .L63
             end
+        // @loc config.hydro:626
             t0 = mem64[stack + frame.l0]
             t0 += 692
             mem64[stack + frame.e0] = t0
@@ -3922,15 +5051,25 @@ format_toml:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s4 := t0
+        // @loc config.hydro:627
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3654
             a3 := t0
-            a4 = 21
+            t0 = 21
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:628
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3943,19 +5082,36 @@ format_toml:
             a3 := t0
             t0 = mem8[r_s4]
             t0:32 := t0:32
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:629
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3679
             a3 := t0
-            a4 = 11
+            t0 = 11
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:630
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3968,19 +5124,36 @@ format_toml:
             a3 := t0
             t0 = mem8[r_s4 + 1]
             t0:32 := t0:32
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:631
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3704
             a3 := t0
-            a4 = 10
+            t0 = 10
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:632
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -3988,16 +5161,27 @@ format_toml:
             a3 := t0
             invoke append_bool
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:633
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3722
             a3 := t0
-            a4 = 6
+            t0 = 6
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:634
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -4005,16 +5189,27 @@ format_toml:
             a3 := t0
             invoke append_hex_rgb
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:635
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3740
             a3 := t0
-            a4 = 8
+            t0 = 8
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:636
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -4022,16 +5217,27 @@ format_toml:
             a3 := t0
             invoke append_hex_rgb
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:637
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3758
             a3 := t0
-            a4 = 12
+            t0 = 12
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:638
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -4039,46 +5245,79 @@ format_toml:
             a3 := t0
             invoke append_hex_rgb
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:639
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3776
             a3 := t0
-            a4 = 2
+            t0 = 2
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:640
             r_s3 = 0
+        // @loc config.hydro:641
             .L64:
             if r_s3 >=u 16 then
                 goto .L65
             end
+        // @loc config.hydro:642
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3792
             a3 := t0
-            a4 = 4
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:643
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             a3 := r_s3
             invoke append_u32
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:644
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3809
             a3 := t0
-            a4 = 4
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:645
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
@@ -4093,26 +5332,39 @@ format_toml:
             a3 := t0
             invoke append_hex_rgb
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:646
             a0 := r_s1
             a1 := r_s0
             a2 := r_s2
             addr.near @t0, _hstr_3829
             a3 := t0
-            a4 = 2
+            t0 = 2
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke append_bytes
             t0 := r0
+            t0:32 := t0:32
             r_s0 := t0
+        // @loc config.hydro:647
             r_s3 += 1
             r_s3:32 := r_s3:32
             goto .L64
             .L65:
+        // @loc config.hydro:649
             t0 = mem64[stack + frame.l7]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l7] = t0
             goto .L62
             .L63:
+        // @loc config.hydro:651
             t0 := r_s0
             r0 := t0
         .ret:
@@ -4297,7 +5549,7 @@ _hstr_3829:
     byte 34, 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=38c9c9a2841a9ea7f423387381312e1c85a1da036910fb29f1f47d90e1e1d369 target=portable
-// @hydro-input kind=hydro path=config.hydro ver=0.0.0 blake3=63de102e911bf2f66f90874edf8fa43fe5877434da0f0b941ea5284eeb28550f
+// @hydro-tool ver=0.1.0 commit=dev blake3=2a159512175f43ef00950a84ce76892c5eb1cf645b2151b208c4caa16e9fa8c5 target=portable
+// @hydro-input kind=hydro path=config.hydro ver=0.0.0 blake3=9a7d191e9422871cf1b58cfbd98fa1ca646fa440ab50c9c4b3a0a1746269989d
 // @hydro-input kind=asm path=std/toml.asm ver=1.0.0 blake3=e828e2f8c281b49a724d2142835014482a887075c562d20a4d7d0acf2a8f3af7
 // @hydro-provenance-end

@@ -52,7 +52,7 @@ export const NODE_LEAF: u8          = 0
 export const NODE_SPLIT_H: u8       = 1 // left | right (Split Right)
 export const NODE_SPLIT_V: u8       = 2 // top  / bottom (Split Down)
 
-export const BASE_FONT_PT: u32      = 11
+export const BASE_FONT_PT: u32      = 13
 export const DEFAULT_ZOOM_PCT: u32  = 100
 export const MIN_ZOOM_PCT: u32      = 25
 export const MAX_ZOOM_PCT: u32      = 400
@@ -911,11 +911,8 @@ region text
         return 0xFF000000 | (gray << 16) | (gray << 8) | gray
     end
 
-    function dim_color(argb: u32): u32
-        local r: u32 = ((argb >> 16) & 0xFF) * 170 >> 8
-        local g: u32 = ((argb >> 8) & 0xFF) * 170 >> 8
-        local b: u32 = (argb & 0xFF) * 170 >> 8
-        return 0xFF000000 | (r << 16) | (g << 8) | b
+    function dim_color(fg: u32, bg: u32): u32
+        return blend_toward(fg, bg, 178)
     end
 
     // ========================================================================
@@ -5919,7 +5916,7 @@ region text
             local fg: u32 = resolve_cell_color(st, c0.fg_argb, scm.fg)
             local bg: u32 = resolve_cell_color(st, c0.bg_argb, pane_bg)
             local attr: u32 = c0.attr
-            if (attr & ATTR_DIM) ~= 0 then fg = dim_color(fg) end
+            if (attr & ATTR_DIM) ~= 0 then fg = dim_color(fg, bg) end
             if (attr & ATTR_INVERSE) ~= 0 then
                 local tmp: u32 = fg; fg = bg; bg = tmp
             end
@@ -5956,7 +5953,7 @@ region text
                 local cfg: u32 = resolve_cell_color(st, cc.fg_argb, scm.fg)
                 local cbg: u32 = resolve_cell_color(st, cc.bg_argb, pane_bg)
                 local cattr: u32 = cc.attr
-                if (cattr & ATTR_DIM) ~= 0 then cfg = dim_color(cfg) end
+                if (cattr & ATTR_DIM) ~= 0 then cfg = dim_color(cfg, cbg) end
                 if (cattr & ATTR_INVERSE) ~= 0 then
                     local t: u32 = cfg; cfg = cbg; cbg = t
                 end

@@ -198,35 +198,35 @@ region text
         set_ansi_pair(s0, 6, 0xFF2AA198, 0xFF4ADBC8)
         set_ansi_pair(s0, 7, 0xFFD4D4D4, 0xFFFFFFFF)
 
-        // 1: High Contrast (crisp pure white light)
+        // 1: High Contrast (crisp pure white light, all ANSI colors >= 4.9:1 WCAG)
         local s1: *ColorSchemeDef = &cfg.schemes[1]
         s1.name_len = copy_str(&s1.name[0], 24, "high-contrast", 13)
         s1.label_len = copy_str(&s1.label[0], 24, "High Contrast", 13)
         s1.is_light = 1; s1.is_custom = 0
-        s1.bg = 0xFFFFFFFF; s1.fg = 0xFF262626; s1.cursor = 0xFF262626
-        set_ansi_pair(s1, 0, 0xFF1A1A1A, 0xFF666666)
-        set_ansi_pair(s1, 1, 0xFFC6262E, 0xFFED5353)
-        set_ansi_pair(s1, 2, 0xFF3A9104, 0xFF68B723)
-        set_ansi_pair(s1, 3, 0xFFAD5F00, 0xFFD48E15)
-        set_ansi_pair(s1, 4, 0xFF0D52BF, 0xFF3689E6)
-        set_ansi_pair(s1, 5, 0xFF7239B3, 0xFFA56DE2)
-        set_ansi_pair(s1, 6, 0xFF0E7C7B, 0xFF2AA198)
-        set_ansi_pair(s1, 7, 0xFF4D4D4D, 0xFF1A1A1A)
+        s1.bg = 0xFFFFFFFF; s1.fg = 0xFF1E1E1E; s1.cursor = 0xFF1E1E1E
+        set_ansi_pair(s1, 0, 0xFF141414, 0xFF525252)
+        set_ansi_pair(s1, 1, 0xFFB81E26, 0xFFD12D35)
+        set_ansi_pair(s1, 2, 0xFF2B7300, 0xFF3A8008)
+        set_ansi_pair(s1, 3, 0xFF8C4D00, 0xFFA35E00)
+        set_ansi_pair(s1, 4, 0xFF0A49AD, 0xFF1B64C7)
+        set_ansi_pair(s1, 5, 0xFF672EA8, 0xFF7D42BF)
+        set_ansi_pair(s1, 6, 0xFF0A6C6B, 0xFF107D77)
+        set_ansi_pair(s1, 7, 0xFF424242, 0xFF141414)
 
-        // 2: Solarized Light
+        // 2: Solarized Light (warm cream + high-legibility slate & >= 5.0:1 ANSI colors)
         local s2: *ColorSchemeDef = &cfg.schemes[2]
         s2.name_len = copy_str(&s2.name[0], 24, "solarized-light", 15)
         s2.label_len = copy_str(&s2.label[0], 24, "Solarized Light", 15)
         s2.is_light = 1; s2.is_custom = 0
-        s2.bg = 0xFFFDF6E3; s2.fg = 0xFF586E75; s2.cursor = 0xFF586E75
-        set_ansi_pair(s2, 0, 0xFF073642, 0xFF002B36)
-        set_ansi_pair(s2, 1, 0xFFDC322F, 0xFFCB4B16)
-        set_ansi_pair(s2, 2, 0xFF859900, 0xFF586E75)
-        set_ansi_pair(s2, 3, 0xFFB58900, 0xFF657B83)
-        set_ansi_pair(s2, 4, 0xFF268BD2, 0xFF268BD2)
-        set_ansi_pair(s2, 5, 0xFFD33682, 0xFF6C71C4)
-        set_ansi_pair(s2, 6, 0xFF2AA198, 0xFF2AA198)
-        set_ansi_pair(s2, 7, 0xFFEEE8D5, 0xFF073642)
+        s2.bg = 0xFFFDF6E3; s2.fg = 0xFF344950; s2.cursor = 0xFF344950
+        set_ansi_pair(s2, 0, 0xFF073642, 0xFF50656C)
+        set_ansi_pair(s2, 1, 0xFFC42522, 0xFFBA3F0D)
+        set_ansi_pair(s2, 2, 0xFF556E00, 0xFF465E00)
+        set_ansi_pair(s2, 3, 0xFF8A6200, 0xFF765200)
+        set_ansi_pair(s2, 4, 0xFF1B6CA8, 0xFF14588F)
+        set_ansi_pair(s2, 5, 0xFFB8246B, 0xFF5358AD)
+        set_ansi_pair(s2, 6, 0xFF13776F, 0xFF0D635C)
+        set_ansi_pair(s2, 7, 0xFF475B62, 0xFF1B333B)
 
         // 3: Solarized Dark
         local s3: *ColorSchemeDef = &cfg.schemes[3]
