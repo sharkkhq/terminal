@@ -840,11 +840,17 @@ region text
         local need_resolve: bool = false
         local need_layout: bool = false
 
-        if st.theme ~= pr.last_theme or st.accent ~= pr.last_accent then
-            pr.last_theme = st.theme
+        local eff_theme: u32 = color.THEME_LIGHT as u32
+        if core.chrome_effective_dark(st) ~= 0 then
+            eff_theme = color.THEME_DARK as u32
+        end
+
+        if eff_theme ~= pr.last_theme or st.accent ~= pr.last_accent then
+            pr.last_theme = eff_theme
             pr.last_accent = st.accent
             need_resolve = true
         end
+        milotic.set_reduce_motion(tree, st.reduce_motion as u32)
         if st.prefs_focused ~= pr.last_focused then
             pr.last_focused = st.prefs_focused
             local bd: u32 = 1
@@ -984,7 +990,7 @@ region text
         if tree.need_relayout ~= 0 then need_layout = true end
 
         if need_resolve then
-            milotic.resolve(tree, sheet, st.theme, st.accent)
+            milotic.resolve(tree, sheet, eff_theme, st.accent)
             tree.need_resolve = 0
             need_layout = true
         end
