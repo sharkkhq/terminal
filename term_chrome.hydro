@@ -272,6 +272,7 @@ region text
             ch.last_accent = st.accent
             need_resolve = true
         end
+        milotic.set_header_scheme(tree, core.chrome_header_bg(st))
         if st.focused ~= ch.last_focused then
             ch.last_focused = st.focused
             local bd: u32 = 1
@@ -850,6 +851,7 @@ region text
             pr.last_accent = st.accent
             need_resolve = true
         end
+        milotic.set_header_scheme(tree, core.chrome_header_bg(st))
         milotic.set_reduce_motion(tree, st.reduce_motion as u32)
         if st.prefs_focused ~= pr.last_focused then
             pr.last_focused = st.prefs_focused
@@ -949,6 +951,9 @@ region text
                 end
                 local slen: u32 = core.prefs_scheme_label(st, j, &sbuf[0], 48)
                 milotic.set_text(tree, bid, &sbuf[0], slen as u64)
+                local scols: [5]u32
+                local nsc: u32 = core.prefs_scheme_colors(st, j, &scols[0])
+                milotic.set_node_stripes(tree, bid, &scols[0], nsc)
                 j += 1
             end
             need_resolve = true

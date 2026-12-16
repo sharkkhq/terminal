@@ -2085,6 +2085,12 @@ region text
         return 1
     end
 
+    export function chrome_header_bg(st: *const State): u32
+        local eff: u32 = effective_scheme(st)
+        if eff >= st.cfg.scheme_count then return 0 end
+        return (st.cfg.schemes[eff].bg & 0x00FFFFFF) | 0xFF000000
+    end
+
     export function get_tab_label(st: *const State, idx: u32, out_buf: *u8, cap: u32): u32
         if idx >= st.tab_count or cap == 0 then return 0 end
         local t: *const TabEntry = &st.tabs[idx]
@@ -4760,6 +4766,17 @@ region text
             i += 1
         end
         return n
+    end
+
+    export function prefs_scheme_colors(st: *const State, idx: u32, out_colors: *u32): u32
+        if idx >= st.cfg.scheme_count or (out_colors as u64) == 0 then return 0 end
+        local s: *const tcfg.ColorSchemeDef = &st.cfg.schemes[idx]
+        out_colors[0] = s.bg
+        out_colors[1] = s.fg
+        out_colors[2] = s.ansi[4]
+        out_colors[3] = s.ansi[2]
+        out_colors[4] = s.ansi[5]
+        return 5
     end
 
     export function prefs_active_font_pct(st: *const State): u32
