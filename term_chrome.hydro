@@ -28,6 +28,7 @@ export struct TermPrefs
     id_nav_behavior:    i32
     id_profiles_list:   i32
     id_btn_reset:       i32
+    id_prefs_scroll:    i32
     id_btn_dup:         i32
     id_btn_del:         i32
     id_pane_profiles:   i32
@@ -453,14 +454,75 @@ region text
         return 0
     end
 
+    function add_menu_row(tree: *mtypes.Tree, lbl: *const u8, llen: u64, sc: *const u8, slen: u64, flags: u8)
+        local it: mtypes.MenuItemSpec = {
+            kind = mtypes.MENU_ITEM_NORMAL,
+            flags = flags,
+            label_ptr = lbl, label_len = llen,
+            shortcut_ptr = sc, shortcut_len = slen,
+            ..0,
+        }
+        milotic.menu_add_item(tree, &it)
+    end
+
+    function add_menu_sep(tree: *mtypes.Tree)
+        local it: mtypes.MenuItemSpec = { kind = mtypes.MENU_ITEM_SEPARATOR, ..0 }
+        milotic.menu_add_item(tree, &it)
+    end
+
+    function open_app_menu(ch: *TermChrome, st: *const core.State)
+        local tree: *mtypes.Tree = ch.tree
+        if tree.menu.visible ~= 0 then
+            milotic.menu_dismiss(tree)
+            return
+        end
+        local ar: mtypes.Rect
+        if milotic.node_rect_pt(tree, ch.id_btn_menu, &ar) == 0 then
+            ar.x = st.log_w - 40; ar.y = 4; ar.w = 28; ar.h = 28
+        end
+        local mp: mtypes.MenuPlaceSpec = {
+            anchor_mode = mtypes.MENU_ANCHOR_WIDGET,
+            placement = mtypes.MENU_PLACE_BOTTOM_END,
+            opts = mtypes.MENU_OPT_FLIP | mtypes.MENU_OPT_SHIFT,
+            anchor_x = ar.x, anchor_y = ar.y, anchor_w = ar.w, anchor_h = ar.h,
+            offset_dist = 4, padding = 6, min_width = 220, max_width = 280,
+            ..0,
+        }
+        milotic.menu_begin_placed(tree, &mp)
+        add_menu_row(tree, "Zoom In", 7, "Ctrl++", 6, 0)
+        add_menu_row(tree, "Zoom Out", 8, "Ctrl+-", 6, 0)
+        add_menu_row(tree, "Reset Zoom", 10, "Ctrl+0", 6, 0)
+        add_menu_sep(tree)
+        local np: u32 = core.prefs_profile_count(st)
+        if np > 5 then np = 5 end
+        local ap: u32 = core.prefs_active_profile(st)
+        local nbuf: [48]u8
+        local pi: u32 = 0
+        while pi < np do
+            local nlen: u32 = core.prefs_profile_name(st, pi, &nbuf[0], 48)
+            local fl: u8 = 0
+            if pi == ap then fl = mtypes.MENU_FLAG_CHECKED end
+            add_menu_row(tree, &nbuf[0], nlen as u64, "", 0, fl)
+            pi += 1
+        end
+        add_menu_sep(tree)
+        add_menu_row(tree, "New Window", 10, "Ctrl+Shift+N", 12, 0)
+        add_menu_row(tree, "Preferences...", 14, "Ctrl+,", 6, 0)
+        add_menu_sep(tree)
+        add_menu_row(tree, "Quit Terminal", 13, "Ctrl+Q", 6, mtypes.MENU_FLAG_DESTRUCTIVE)
+        milotic.menu_finish(tree)
+        ch.chrome_dirty = 1
+    end
+
     export function on_pointer(ch: *TermChrome, st: *core.State, ev: *const proto.PointerEvent, now_ns: u64, fonts: *font.Service, out: *core.PointerOutcome): u32
         if ch.ready == 0 then return 0 end
-        // Let modal unsafe-paste dialog or active hand-painted popovers (until 2b) handle pointer first
-        if st.paste_dialog_open ~= 0 or st.ctx_open ~= 0 or st.tab_ctx_open ~= 0 or st.menu_open ~= 0 or st.closed_menu_open ~= 0 then
+        local tree: *mtypes.Tree = ch.tree
+        milotic.set_clock_ns(tree, now_ns)
+        // Let active legacy pane context menus handle pointer when no Milotic overlay is open
+        if milotic.has_visible_overlay(tree) == 0 and (st.ctx_open ~= 0 or st.tab_ctx_open ~= 0 or st.menu_open ~= 0 or st.closed_menu_open ~= 0) then
             return 0
         end
 
-        local tree: *mtypes.Tree = ch.tree
         local kind: u32 = ev.kind
         local lx: i32 = ev.x_q8 >> 8
         local ly: i32 = ev.y_q8 >> 8
@@ -543,6 +605,10 @@ region text
             out.action = core.ACTION_REPAINT
             ch.chrome_dirty = 1
             st.dirty_full = 1
+        elseif ev_k == (mtypes.EVENT_MENU_ITEM as u32) then
+            core.chrome_app_menu_action(st, tree.last_event.value as u32, fonts, out)
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
         elseif ev_k == (mtypes.EVENT_CONTEXT_MENU as u32) then
             // Right-click on a tab opens tab context menu
             local ti: u32 = 0
@@ -568,7 +634,7 @@ region text
                 core.chrome_toggle_find(st, fonts)
                 out.action = core.ACTION_REPAINT
             elseif nid == ch.id_btn_menu then
-                core.chrome_toggle_menu(st, now_ns)
+                open_app_menu(ch, st)
                 milotic.clear_focus(tree)
                 out.action = core.ACTION_REPAINT
             elseif nid == ch.id_btn_closed then
@@ -641,6 +707,10 @@ region text
             if (ev.modifiers & (devt.MOD_SHIFT as u32)) ~= 0 then dir = -1 end
             core.chrome_search_step(st, dir)
             out.action = core.ACTION_REPAINT
+        elseif ev_k == (mtypes.EVENT_MENU_ITEM as u32) then
+            core.chrome_app_menu_action(st, tree.last_event.value as u32, fonts, out)
+            ch.chrome_dirty = 1
+            st.dirty_full = 1
         elseif ev_k == (mtypes.EVENT_DIALOG_CONFIRM as u32) then
             st.paste_dialog_open = 0
             ch.last_paste_dlg = 0
@@ -666,7 +736,7 @@ region text
 
     export function needs_chrome_repaint(ch: *const TermChrome): u32
         if ch.ready == 0 then return 0 end
-        if ch.chrome_dirty ~= 0 or ch.tree.dirty_count > 0 or milotic.has_visible_overlay(ch.tree) ~= 0 then
+        if ch.chrome_dirty ~= 0 or ch.tree.dirty_count > 0 or ch.tree.dirty_full ~= 0 then
             return 1
         end
         return 0
@@ -733,6 +803,7 @@ region text
         pr.id_nav_behavior   = milotic.find_by_id(tree, "nav-behavior", 12)
         pr.id_profiles_list  = milotic.find_by_id(tree, "prefs-profiles", 14)
         pr.id_btn_reset      = milotic.find_by_id(tree, "btn-reset", 9)
+        pr.id_prefs_scroll   = milotic.find_by_id(tree, "prefs-scroll", 12)
         pr.id_btn_dup        = milotic.find_by_id(tree, "btn-dup-prof", 12)
         pr.id_btn_del        = milotic.find_by_id(tree, "btn-del-prof", 12)
         pr.id_pane_profiles  = milotic.find_by_id(tree, "pane-profiles", 13)
@@ -806,6 +877,9 @@ region text
             set_hidden(tree, pr.id_pane_profiles, ptab ~= 0)
             set_hidden(tree, pr.id_pane_prompt,   ptab ~= 1)
             set_hidden(tree, pr.id_pane_behavior, ptab ~= 2)
+            if pr.id_prefs_scroll >= 0 then
+                milotic.scroll_to(tree, pr.id_prefs_scroll, 0)
+            end
             need_resolve = true
             need_layout = true
         end
@@ -863,7 +937,7 @@ region text
                 if bid < 0 then break end
                 pr.scheme_nodes[j] = bid
                 pr.scheme_node_cnt = j + 1
-                milotic.add_class(tree, bid, "scheme-btn", 10)
+                milotic.add_class(tree, bid, "prefs-choice-btn", 16)
                 if j == asch then
                     milotic.add_class(tree, bid, "active", 6)
                 end
@@ -931,6 +1005,7 @@ region text
         out.aux = 0
         if pr.ready == 0 then return end
         local tree: *mtypes.Tree = pr.tree
+        milotic.set_clock_ns(tree, now_ns)
         local kind: u32 = ev.kind
         local lx: i32 = ev.x_q8 >> 8
         local ly: i32 = ev.y_q8 >> 8
@@ -1006,7 +1081,7 @@ region text
                 end
             end
         elseif ev_k == (mtypes.EVENT_CHANGE as u32) then
-            local v: i32 = tree.last_event.aux as i32
+            local v: i32 = tree.last_event.value
             if nid == pr.id_nav_profiles then hit = 10
             elseif nid == pr.id_nav_prompt then hit = 11
             elseif nid == pr.id_nav_behavior then hit = 12
@@ -1068,10 +1143,35 @@ region text
 
     export function prefs_needs_repaint(pr: *const TermPrefs, st: *const core.State): u32
         if pr.ready == 0 then return 0 end
-        if pr.dirty ~= 0 or st.prefs_dirty ~= 0 or pr.tree.dirty_count > 0 then
+        if pr.dirty ~= 0 or st.prefs_dirty ~= 0 or pr.tree.dirty_count > 0 or pr.tree.dirty_full ~= 0 then
             return 1
         end
         return 0
+    end
+
+    export function chrome_has_active_anim(ch: *const TermChrome, pr: *const TermPrefs): u32
+        if ch.ready ~= 0 and milotic.has_active_anim(ch.tree) ~= 0 then return 1 end
+        if pr.ready ~= 0 and milotic.has_active_anim(pr.tree) ~= 0 then return 1 end
+        return 0
+    end
+
+    export function chrome_tick_anim(ch: *TermChrome, pr: *TermPrefs, st: *core.State, now_ns: u64): u32
+        local any: u32 = 0
+        if ch.ready ~= 0 then
+            if milotic.tick_animations(ch.tree, now_ns) ~= 0 then
+                ch.chrome_dirty = 1
+                st.dirty_full = 1
+                any = 1
+            end
+        end
+        if pr.ready ~= 0 then
+            if milotic.tick_animations(pr.tree, now_ns) ~= 0 then
+                pr.dirty = 1
+                st.prefs_dirty = 1
+                any = 1
+            end
+        end
+        return any
     end
 
     export function prefs_paint(pr: *TermPrefs, st: *core.State, surf_dst: *blit.BlitSurface, res: *const core.RenderResources)

@@ -2212,6 +2212,40 @@ region text
         end
     end
 
+    export function chrome_app_menu_action(st: *State, idx: u32, fonts: *font.Service, out: *PointerOutcome)
+        out.action = ACTION_NONE
+        out.aux = 0
+        local np: u32 = st.cfg.profile_count
+        if np > 5 then np = 5 end
+        // 0=Zoom In, 1=Zoom Out, 2=Reset Zoom, 3=sep, 4..4+np-1=Profiles, 4+np=sep, 5+np=New Window, 6+np=Prefs, 7+np=sep, 8+np=Quit
+        if idx == 0 then
+            out.action = adjust_active_zoom(st, 10, false, 0)
+            recalc_metrics(st, fonts)
+        elseif idx == 1 then
+            out.action = adjust_active_zoom(st, -10, false, 0)
+            recalc_metrics(st, fonts)
+        elseif idx == 2 then
+            out.action = adjust_active_zoom(st, 0, true, 0)
+            recalc_metrics(st, fonts)
+        elseif idx >= 4 and idx < 4 + np then
+            local pi: u32 = idx - 4
+            st.cfg.active_profile = pi
+            st.cfg.follow_system_style = 0
+            apply_active_profile(st)
+            st.pending_save_term = 1
+            st.dirty_full = 1
+            st.prefs_dirty = 1
+            recalc_metrics(st, fonts)
+            out.action = ACTION_RECONFIG_METRICS
+        elseif idx == 5 + np then
+            out.action = ACTION_NEW_WINDOW
+        elseif idx == 6 + np then
+            out.action = ACTION_OPEN_PREFS
+        elseif idx == 8 + np then
+            out.action = ACTION_CLOSE
+        end
+    end
+
     function dismiss_all_popovers(st: *State, now_ns: u64)
         local rm: u32 = st.reduce_motion as u32
         if st.ctx_open ~= 0 then

@@ -29,7 +29,7 @@
             </box>
         </box>
 
-        <scroll-view class="prefs-content">
+        <scroll-view id="prefs-scroll" class="prefs-content">
             <box id="pane-profiles" class="prefs-pane">
                 <box class="prefs-title-row">
                     <label id="lbl-prof-name" class="h2">Default</label>
@@ -37,7 +37,7 @@
                 </box>
 
                 <label class="prefs-section">COLOR SCHEME</label>
-                <box id="scheme-grid" class="scheme-grid"/>
+                <box id="scheme-grid" class="prefs-choice-grid"/>
 
                 <label class="prefs-section">TEXT &amp; CURSOR</label>
                 <box class="card prefs-card">

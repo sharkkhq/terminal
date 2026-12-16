@@ -78,44 +78,7 @@
     cursor: text;
 }
 
-/* ---- Terminal Preferences Window (Milotic UIML + CSS) ---- */
-
-.prefs-body {
-    display: flex;
-    direction: row;
-    grow: 1;
-    overflow: clip;
-}
-
-.prefs-sidebar {
-    display: flex;
-    direction: column;
-    width: 196pt;
-    min-width: 180pt;
-    shrink: 0;
-    padding: 10pt 8pt;
-    gap: 8pt;
-    border-right: 1pt @border-subtle;
-}
-
-.sidebar-heading {
-    font-size: 10pt;
-    font-weight: semibold;
-    color: @text-secondary;
-    padding: 4pt 8pt 2pt 8pt;
-}
-
-.prefs-nav {
-    gap: 2pt;
-}
-
-.prefs-nav > box {
-    min-height: 28pt;
-    padding: 4pt 10pt;
-    gap: 8pt;
-    border-radius: 5pt;
-}
-
+/* Terminal-specific Preferences extensions (base .prefs-* inherited from system.css) */
 .prefs-prof-actions {
     display: flex;
     direction: row;
@@ -123,81 +86,9 @@
     padding: 4pt 4pt 0pt 4pt;
 }
 
-.prefs-content {
-    display: flex;
-    direction: column;
-    grow: 1;
-    padding: 18pt 22pt;
-    background: @window-bg;
-}
-
-.prefs-pane {
-    display: flex;
-    direction: column;
-    gap: 12pt;
-}
-
 .prefs-title-row {
     display: flex;
     direction: row;
     align: center;
     gap: 10pt;
-}
-
-.prefs-section {
-    font-size: 10pt;
-    font-weight: semibold;
-    color: @text-secondary;
-    margin: 4pt 0pt 0pt 2pt;
-}
-
-.prefs-card {
-    display: flex;
-    direction: column;
-    padding: 4pt 0pt;
-}
-
-.prefs-sep {
-    height: 1pt;
-    min-height: 1pt;
-    background: @border-subtle;
-    margin: 0pt 14pt;
-}
-
-.prefs-row {
-    display: flex;
-    direction: row;
-    align: center;
-    justify: between;
-    padding: 10pt 14pt;
-    gap: 12pt;
-}
-
-.prefs-row-text {
-    display: flex;
-    direction: column;
-    grow: 1;
-    gap: 2pt;
-}
-
-.prefs-row-title {
-    font-size: 13pt;
-    font-weight: medium;
-}
-
-.scheme-grid {
-    display: grid;
-    grid-columns: 1fr 1fr 1fr;
-    gap: 8pt;
-}
-
-.scheme-btn {
-    min-height: 32pt;
-    justify: center;
-}
-
-.scheme-btn.active {
-    background: @accent-bg;
-    color: @accent-text;
-    border: 1pt @accent;
 }

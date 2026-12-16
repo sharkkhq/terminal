@@ -2216,6 +2216,11 @@ region text, exec, align=16
                 addr @a0, term_state
                 invoke core.is_animating
                 if r0 == 0 then
+                    addr @a0, term_chrome
+                    addr @a1, term_prefs
+                    invoke tchrome.chrome_has_active_anim
+                end
+                if r0 == 0 then
                     addr @t0, rstate
                     a0 := t0
                     a0 += RuntimeState.anim_timer
@@ -3414,6 +3419,13 @@ region text, exec, align=16
                         a1 := r0
                         addr @a0, term_state
                         invoke core.on_anim_tick
+
+                        invoke usys.u_clock_monotonic
+                        a3 := r0
+                        addr @a0, term_chrome
+                        addr @a1, term_prefs
+                        addr @a2, term_state
+                        invoke tchrome.chrome_tick_anim
                     end
                 elseif ev_key >=u KEY_PANE_IO_BASE then
                     a0 := ev_key
