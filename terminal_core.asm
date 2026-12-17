@@ -3381,7 +3381,7 @@ else
 contract draw_icon
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 end
@@ -5466,13 +5466,10 @@ blend_toward:
             t0 >>= 8
             mem64[stack + frame.l6] = t0
         // @loc terminal_core.hydro:880
-            movi @t0, 4278190080
-            mem64[stack + frame.e0] = t0
             t0 := r_s4
             t0 <<= 16
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 4278190080
             t0 |= t1
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l5]
@@ -5544,7 +5541,7 @@ cube_channel:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
-        frame save abi.s0, locals(e0: u64), align 16
+        frame save abi.s0, align 16
             r_s0 := a0
             r_s0:32 := r_s0:32
         // @loc terminal_core.hydro:892
@@ -5554,14 +5551,11 @@ cube_channel:
             goto .ret
             end
         // @loc terminal_core.hydro:893
-            t0 = 55
-            mem64[stack + frame.e0] = t0
             t0 := r_s0
             t1 = 40
             t0 *= t1
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 55
             t0 += t1
             t0:32 := t0:32
             r0 := t0
@@ -5664,13 +5658,10 @@ ansi_256_encoded:
             t0:32 := t0:32
             mem64[stack + frame.l8] = t0
         // @loc terminal_core.hydro:907
-            movi @t0, 4278190080
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
             t0 <<= 16
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 4278190080
             t0 |= t1
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l7]
@@ -5685,16 +5676,13 @@ ansi_256_encoded:
             goto .ret
             end
         // @loc terminal_core.hydro:909
-            t0 = 8
-            mem64[stack + frame.e0] = t0
             t0 := r_s0
             t0 -= 232
             t0:32 := t0:32
             t1 = 10
             t0 *= t1
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 8
             t0 += t1
             t0:32 := t0:32
             r_s1 := t0
@@ -5703,13 +5691,10 @@ ansi_256_encoded:
             r_s1 = 255
             end
         // @loc terminal_core.hydro:911
-            movi @t0, 4278190080
-            mem64[stack + frame.e0] = t0
             t0 := r_s1
             t0 <<= 16
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 4278190080
             t0 |= t1
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -7687,25 +7672,11 @@ alloc_pane:
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 := r_s3
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
@@ -9769,25 +9740,11 @@ split_active_pane:
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e1]
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             t0 = ~t0
@@ -11154,25 +11111,11 @@ free_subtree:
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 := r_s3
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
@@ -11189,25 +11132,11 @@ free_subtree:
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 := r_s3
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             t0 = ~t0
@@ -11608,25 +11537,11 @@ close_pane_id:
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 := r_s1
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
@@ -11643,25 +11558,11 @@ close_pane_id:
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 := r_s1
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             t0 = ~t0
@@ -13309,7 +13210,7 @@ viewport_top_pt:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, align 16
             r_s0 := a0
         // @loc terminal_core.hydro:2058
             t0 = smem32[r_s0 + 13628]
@@ -13319,14 +13220,11 @@ viewport_top_pt:
             goto .ret
             end
         // @loc terminal_core.hydro:2059
-            t0 = 40
-            mem64[stack + frame.e0] = t0
             a0 := r_s0
             invoke tabbar_h_pt
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 40
             t0 += t1
             t0 = sext32(t0)
             r_s1 := t0
@@ -14957,25 +14855,11 @@ configure:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             t0:32 := t0:32
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 >>= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 >>= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 >>= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 >>= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 >>= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shr @t0:32, cl
+            elseif_arch aarch64
+                lsrv @t0:32, @t0:32, @t1:32
             end
             r_s2 := t0
         // @loc terminal_core.hydro:2343
@@ -15039,25 +14923,11 @@ configure:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             t0:32 := t0:32
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 >>= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 >>= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 >>= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 >>= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 >>= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shr @t0:32, cl
+            elseif_arch aarch64
+                lsrv @t0:32, @t0:32, @t1:32
             end
             r_s3 := t0
         // @loc terminal_core.hydro:2354
@@ -16393,25 +16263,11 @@ open_new_tab_with_title:
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e1]
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             t0 = ~t0
@@ -17591,7 +17447,7 @@ apply_sgr:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u8[16], l5: u64, e0: u64, e1: u64, e2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u8[16], l5: u64, e0: u64, e1: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
         // @loc terminal_core.hydro:2742
@@ -17871,13 +17727,10 @@ apply_sgr:
                 goto .L253
             end
         // @loc terminal_core.hydro:2788
-            movi @t0, 16777216
-            mem64[stack + frame.e0] = t0
             t0 := r_s1
             t0 -= 40
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 16777216
             t0 |= t1
             mem32[r_s0 + 432] = t0
             goto .L254
@@ -17896,19 +17749,13 @@ apply_sgr:
                 goto .L255
             end
         // @loc terminal_core.hydro:2792
-            movi @t0, 16777216
-            mem64[stack + frame.e0] = t0
-            t0 = 8
-            mem64[stack + frame.e1] = t0
             t0 := r_s1
             t0 -= 90
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 8
             t0 += t1
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 16777216
             t0 |= t1
             mem32[r_s0 + 428] = t0
             goto .L256
@@ -17921,19 +17768,13 @@ apply_sgr:
                 goto .L257
             end
         // @loc terminal_core.hydro:2794
-            movi @t0, 16777216
-            mem64[stack + frame.e0] = t0
-            t0 = 8
-            mem64[stack + frame.e1] = t0
             t0 := r_s1
             t0 -= 100
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 8
             t0 += t1
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 16777216
             t0 |= t1
             mem32[r_s0 + 432] = t0
             .L257:
@@ -18003,14 +17844,11 @@ apply_sgr:
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
         // @loc terminal_core.hydro:2801
-            movi @t0, 4278190080
-            mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l3
             t0 = mem32[t0 + 8]
             movi @t1, 16777215
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 4278190080
             t0 |= t1
             mem32[r_s0 + 428] = t0
             else
@@ -18024,14 +17862,11 @@ apply_sgr:
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
         // @loc terminal_core.hydro:2803
-            movi @t0, 4278190080
-            mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l3
             t0 = mem32[t0 + 8]
             movi @t1, 16777215
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            movi @t1, 4278190080
             t0 |= t1
             mem32[r_s0 + 432] = t0
             else
@@ -27599,24 +27434,18 @@ hit_header_button:
                 goto .L534
             end
         // @loc terminal_core.hydro:4411
-            t0 = 20
-            mem64[stack + frame.e0] = t0
             t0 := r_s1
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 20
             t0 += t1
             t0 = zext8(t0)
             r0 := t0
             goto .ret
             .L534:
         // @loc terminal_core.hydro:4413
-            t0 = 10
-            mem64[stack + frame.e0] = t0
             t0 := r_s1
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 10
             t0 += t1
             t0 = zext8(t0)
             r0 := t0
@@ -27632,14 +27461,11 @@ hit_header_button:
             t0 = mem32[r_s4 + 14052]
             if t0 ~= 0 then
         // @loc terminal_core.hydro:4420
-            t0 = 40
-            mem64[stack + frame.e0] = t0
             a0 := r_s4
             invoke tabbar_h_pt
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 40
             t0 += t1
             t0 = sext32(t0)
             mem64[stack + frame.l8] = t0
@@ -28101,14 +27927,11 @@ menu_rect:
             t0 = sext32(t0)
             mem64[stack + frame.l6] = t0
         // @loc terminal_core.hydro:4478
-            t0 = 180
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
             t1 = 28
             t0 *= t1
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 180
             t0 += t1
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
@@ -31020,8 +30843,6 @@ hit_ctx_menu:
             t0 = mem64[stack + frame.l7]
             if r_s2 <s t0 then
         // @loc terminal_core.hydro:4882
-            t0 = 4
-            mem64[stack + frame.e0] = t0
             t0 := r_s2
             a0 := t0
             t0 = 28
@@ -31029,8 +30850,7 @@ hit_ctx_menu:
             invoke math.divide_unsigned_64
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 4
             t0 += t1
             t0 = sext32(t0)
             r0 := t0
@@ -31063,8 +30883,6 @@ hit_ctx_menu:
             t0 = mem64[stack + frame.e0]
             if t0 <s t1 then
         // @loc terminal_core.hydro:4888
-            t0 = 8
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l8]
             a0 := t0
             t0 = 28
@@ -31072,8 +30890,7 @@ hit_ctx_menu:
             invoke math.divide_unsigned_64
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 8
             t0 += t1
             t0 = sext32(t0)
             r0 := t0
@@ -31238,8 +31055,6 @@ hit_tab_ctx_menu:
             t0 = sext32(t0)
             if r_s4 <s t0 then
         // @loc terminal_core.hydro:4909
-            t0 = 1
-            mem64[stack + frame.e0] = t0
             t0 := r_s4
             a0 := t0
             t0 = 28
@@ -31247,8 +31062,7 @@ hit_tab_ctx_menu:
             invoke math.divide_unsigned_64
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 1
             t0 += t1
             t0 = sext32(t0)
             r0 := t0
@@ -33937,12 +33751,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
-            t0 = 10
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 10
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -33972,12 +33783,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
-            t0 = 20
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 20
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -34028,12 +33836,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
-            t0 = 10
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 10
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -34048,12 +33853,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
-            t0 = 20
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 20
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -35171,14 +34973,11 @@ on_pointer:
             goto .ret
             .L671:
         // @loc terminal_core.hydro:5554
-            t0 = 40
-            mem64[stack + frame.e0] = t0
             a0 := r_s0
             invoke tabbar_h_pt
             t0 := r0
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 40
             t0 += t1
             t0 = sext32(t0)
             mem64[stack + frame.l62] = t0
@@ -36431,12 +36230,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l81]
             mem64[stack + frame.e0] = t0
-            t0 = 20
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 20
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -36467,12 +36263,9 @@ on_pointer:
             end
             t0 = mem64[stack + frame.l81]
             mem64[stack + frame.e0] = t0
-            t0 = 10
-            mem64[stack + frame.e1] = t0
             t0 = 8
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 10
             t0 += t1
             t0 = zext8(t0)
             t1 := t0
@@ -40741,25 +40534,11 @@ draw_pill_switch:
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e0]
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.l14] = t0
@@ -42021,25 +41800,11 @@ draw_popover_frame:
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e0]
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.l11] = t0
@@ -44947,25 +44712,11 @@ paint_theme_menu:
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e0]
-            t1 &= 31
-            if t1 >=u 16 then
-                t0 <<= 16
-                t1 -= 16
-            end
-            if t1 >=u 8 then
-                t0 <<= 8
-                t1 -= 8
-            end
-            if t1 >=u 4 then
-                t0 <<= 4
-                t1 -= 4
-            end
-            if t1 >=u 2 then
-                t0 <<= 2
-                t1 -= 2
-            end
-            if t1 >=u 1 then
-                t0 <<= 1
+            if_arch x86
+                mov ecx, @t1:32
+                shl @t0:32, cl
+            elseif_arch aarch64
+                lslv @t0:32, @t0:32, @t1:32
             end
             t0:32 := t0:32
             mem64[stack + frame.l27] = t0
@@ -45041,14 +44792,11 @@ paint_theme_menu:
         // @loc terminal_core.hydro:6789
             t0 = mem64[stack + frame.l11]
             mem64[stack + frame.e0] = t0
-            t0 = 10
-            mem64[stack + frame.e1] = t0
             t0 := r_s4
             t1 = 78
             t0 *= t1
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 10
             t0 += t1
             t0 = sext32(t0)
             a0 := t0
@@ -45064,16 +44812,13 @@ paint_theme_menu:
         // @loc terminal_core.hydro:6790
             t0 = mem64[stack + frame.l11]
             mem64[stack + frame.e0] = t0
-            t0 = 10
-            mem64[stack + frame.e1] = t0
             t0 := r_s4
             t0 += 1
             t0 = sext32(t0)
             t1 = 78
             t0 *= t1
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 10
             t0 += t1
             t0 = sext32(t0)
             a0 := t0
@@ -45797,14 +45542,11 @@ paint_theme_menu:
         // @loc terminal_core.hydro:6864
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
-            t0 = 68
-            mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l47]
             t1 = 28
             t0 *= t1
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 68
             t0 += t1
             t0 = sext32(t0)
             a0 := t0
@@ -46267,14 +46009,11 @@ paint_theme_menu:
             goto .L791
             .L792:
         // @loc terminal_core.hydro:6907
-            t0 = 68
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l44]
             t1 = 28
             t0 *= t1
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 68
             t0 += t1
             t0 = sext32(t0)
             mem64[stack + frame.l59] = t0
@@ -48187,7 +47926,7 @@ _hstr_35853:
     byte "Ctrl+Q", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=2a159512175f43ef00950a84ce76892c5eb1cf645b2151b208c4caa16e9fa8c5 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=d9e24c3fe22b5a2cd8949d4e905677b3c94edb9b5f4b4eb693619ac75e0aa362 target=portable
 // @hydro-input kind=asm path=config.asm ver=0.0.0 blake3=9a1000e54ac6542ca92ca413ee118dd42cdbfc2efab42d03e8352990408fb691
 // @hydro-input kind=asm path=src/l0_abi/dev_types.asm ver=0.0.0 blake3=8286cabaedaf6e573378e7fb3352caaae4163851782b709273c33162c6249a3f
 // @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=16c935687b53547d24bfe4bc9b273b8ec3a05d8821a9e9f5df9da35b25ba85af
@@ -48198,7 +47937,7 @@ end
 // @hydro-input kind=asm path=std/tui/vt.asm ver=1.0.0 blake3=b0fcf364e1923fb891cf643fd7509c929b4ae4dc6c5f44dd6a87f74d8a57088d
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=4d080e869c88b7bae7d0611c764a73d47c329d6d0ffd6d0c6d7739f5c36ab736
 // @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=9493471204bf543a00be16a55d553918749225b770271fe57329c637e494fb2a
-// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=fa6aac9f773b4db584ef7d510e8fce98c6788a8d81160009a2d0ef8923812e06
+// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=d1068f96f3ff0fa5b34774223ae1db9e6039f32883ec88a48cd0455477aafb42
 // @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=0e92c20a0e0c3e27125df8b34a09747e54ac2d483558108d57dac23937ce31a9
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=e3ac5880a333d55ca19c534f2937d5b31ab8db14cdc3352361938ef82829a859
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=8c1c1cbb85c101ab73bfa0b87293391f40f955ebdae12cf69acdd7c8d3857be6
@@ -48207,7 +47946,7 @@ end
 // @hydro-input kind=asm path=user/lib/gfx/motion.asm ver=0.0.0 blake3=53509cf421746ace410e17a41fa2b452b9f24dd21963e1bc7a0b4ab565e3d53d
 // @hydro-input kind=asm path=user/lib/gfx/surface.asm ver=0.0.0 blake3=0e89e8b859146ab3f6d6eaada70dcf13c3cc7949d34ccffd9b388ee6a750914a
 // @hydro-input kind=asm path=user/lib/shell_config.asm ver=0.0.0 blake3=8be410cb05ebabcc04965fe70023bf356a6d285624e19aff60a9056d80ec76ea
-// @hydro-input kind=asm path=user/vex/vector.asm ver=0.0.0 blake3=6bc4714d9961e08b85fc8934ec81744999faac86757fb0e5f4c78c02babdf5ec
-// @hydro-input kind=asm path=user/vex/vector_parse.asm ver=0.0.0 blake3=0801a12dbd2c6f6303135ad32cb560522d961b9d7b748829bdf5d58fc70da3d3
-// @hydro-input kind=asm path=user/vex/vector_rast.asm ver=0.0.0 blake3=6bdde931aa1f915f9e3929d9d1e04e513cc10ad45b60630f1b36e9044e945ca7
+// @hydro-input kind=asm path=user/vex/vector.asm ver=0.0.0 blake3=86df64f639dfd035da4bbe09e4abc6c85c5f0a3d7ffd088b45395fc4b465254c
+// @hydro-input kind=asm path=user/vex/vector_parse.asm ver=0.0.0 blake3=a2e69431b644940a06e68d93f03fe8913ea3595a539bc68742bc4cef4019afcd
+// @hydro-input kind=asm path=user/vex/vector_rast.asm ver=0.0.0 blake3=9582b05cea9ad2b947be4ceb2369e3257516b5512596e0b8b4e6b1a5dda05469
 // @hydro-provenance-end
