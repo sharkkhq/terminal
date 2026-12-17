@@ -2770,10 +2770,10 @@ open_app_menu:
             a0 := r_s1
             invoke add_menu_sep
         // @loc term_chrome.hydro:497
-            a0 := r_s3
-            invoke core.prefs_profile_count
-            t0 := r0
-            t0:32 := t0:32
+            t0 := r_s3
+            t1 = 16168
+            t0 += t1
+            t0 = mem32[t0 + 4]
             mem64[stack + frame.l5] = t0
         // @loc term_chrome.hydro:498
             t0 = mem64[stack + frame.l5]
@@ -2782,10 +2782,10 @@ open_app_menu:
             mem64[stack + frame.l5] = t0
             end
         // @loc term_chrome.hydro:499
-            a0 := r_s3
-            invoke core.prefs_active_profile
-            t0 := r0
-            t0:32 := t0:32
+            t0 := r_s3
+            t1 = 16168
+            t0 += t1
+            t0 = mem32[t0]
             mem64[stack + frame.l6] = t0
         // @loc term_chrome.hydro:500
         // @loc term_chrome.hydro:501
@@ -5274,16 +5274,16 @@ prefs_sync:
             mem64[stack + frame.l6] = t0
             end
         // @loc term_chrome.hydro:895
-            a0 := r_s2
-            invoke core.prefs_profile_count
-            t0 := r0
-            t0:32 := t0:32
+            t0 := r_s2
+            t1 = 16168
+            t0 += t1
+            t0 = mem32[t0 + 4]
             mem64[stack + frame.l14] = t0
         // @loc term_chrome.hydro:896
-            a0 := r_s2
-            invoke core.prefs_active_profile
-            t0 := r0
-            t0:32 := t0:32
+            t0 := r_s2
+            t1 = 16168
+            t0 += t1
+            t0 = mem32[t0]
             mem64[stack + frame.l15] = t0
         // @loc term_chrome.hydro:897
             t0 = mem64[stack + frame.l14]
@@ -5487,10 +5487,10 @@ prefs_sync:
             mem64[stack + frame.l6] = t0
             .L71:
         // @loc term_chrome.hydro:934
-            a0 := r_s2
-            invoke core.prefs_scheme_count
-            t0 := r0
-            t0:32 := t0:32
+            t0 := r_s2
+            t1 = 16168
+            t0 += t1
+            t0 = mem32[t0 + 8]
             mem64[stack + frame.l24] = t0
         // @loc term_chrome.hydro:935
             a0 := r_s2
@@ -6508,12 +6508,9 @@ prefs_on_pointer:
             t0 += t1
             t0 = smem32[t0]
             if r_s2 == t0 then
-            t0 = 100
-            mem64[stack + frame.e0] = t0
             t0 := r_s3
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 100
             t0 += t1
             t0 = sext32(t0)
             r_s1 := t0
@@ -6544,12 +6541,9 @@ prefs_on_pointer:
             t0 += t1
             t0 = smem32[t0]
             if r_s2 == t0 then
-            t0 = 130
-            mem64[stack + frame.e0] = t0
             t0 := r_s4
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 130
             t0 += t1
             t0 = sext32(t0)
             r_s1 := t0
@@ -6767,12 +6761,9 @@ prefs_on_pointer:
             t0 += t1
             t0 = smem32[t0]
             if r_s2 == t0 then
-            t0 = 100
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l16]
             t0 = sext32(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 100
             t0 += t1
             t0 = sext32(t0)
             r_s1 := t0
@@ -7414,7 +7405,7 @@ _hstr_4660:
     byte "active", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=2a159512175f43ef00950a84ce76892c5eb1cf645b2151b208c4caa16e9fa8c5 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=d9e24c3fe22b5a2cd8949d4e905677b3c94edb9b5f4b4eb693619ac75e0aa362 target=portable
 // @hydro-input kind=asm path=config.asm ver=0.0.0 blake3=9a1000e54ac6542ca92ca413ee118dd42cdbfc2efab42d03e8352990408fb691
 // @hydro-input kind=asm path=src/l0_abi/dev_types.asm ver=0.0.0 blake3=8286cabaedaf6e573378e7fb3352caaae4163851782b709273c33162c6249a3f
 // @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=16c935687b53547d24bfe4bc9b273b8ec3a05d8821a9e9f5df9da35b25ba85af
@@ -7427,7 +7418,7 @@ end
 // @hydro-input kind=asm path=std/unicode.asm ver=1.0.0 blake3=4d080e869c88b7bae7d0611c764a73d47c329d6d0ffd6d0c6d7739f5c36ab736
 // @hydro-input kind=hydro path=term_chrome.hydro ver=0.0.0 blake3=db9ce48ec4053fed305385a608d967502ee13cfddd470a3c2a422ffa010c7f74
 // @hydro-input kind=hydro path=terminal_core.hydro ver=0.0.0 blake3=9493471204bf543a00be16a55d553918749225b770271fe57329c637e494fb2a
-// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=96abe14cd40c964074de50403c7ce0caa0a002dd5e26cc714afb08e90a1dcb5b
+// @hydro-input kind=asm path=user/emerald/common/panel_ui.asm ver=0.0.0 blake3=d1068f96f3ff0fa5b34774223ae1db9e6039f32883ec88a48cd0455477aafb42
 // @hydro-input kind=asm path=user/lib/emerald/protocol.asm ver=0.0.0 blake3=0e92c20a0e0c3e27125df8b34a09747e54ac2d483558108d57dac23937ce31a9
 // @hydro-input kind=asm path=user/lib/gfx/blur_shadow.asm ver=0.0.0 blake3=e3ac5880a333d55ca19c534f2937d5b31ab8db14cdc3352361938ef82829a859
 // @hydro-input kind=asm path=user/lib/gfx/color.asm ver=0.0.0 blake3=8c1c1cbb85c101ab73bfa0b87293391f40f955ebdae12cf69acdd7c8d3857be6
@@ -7435,16 +7426,16 @@ end
 // @hydro-input kind=asm path=user/lib/gfx/math.asm ver=0.0.0 blake3=06535cec65054152e8645d41987e6302074632b601c580d33adbff3872dd6da3
 // @hydro-input kind=asm path=user/lib/gfx/motion.asm ver=0.0.0 blake3=53509cf421746ace410e17a41fa2b452b9f24dd21963e1bc7a0b4ab565e3d53d
 // @hydro-input kind=asm path=user/lib/gfx/surface.asm ver=0.0.0 blake3=0e89e8b859146ab3f6d6eaada70dcf13c3cc7949d34ccffd9b388ee6a750914a
-// @hydro-input kind=hydro path=user/lib/milotic/css.hydro ver=0.0.0 blake3=5d8eb70b6b622c1741efda8087f6ab30ce501d2dc2689d438e0245a5b3dd70c3
+// @hydro-input kind=hydro path=user/lib/milotic/css.hydro ver=0.0.0 blake3=3a3367077da4003d9320d7c3e83da4769eddd885a0420ef57c3156e864cd942d
 // @hydro-input kind=hydro path=user/lib/milotic/desktop_preview.hydro ver=0.0.0 blake3=4ab193b8dc9d4fb4ca75f5388ac9a9005a5a94e2e3db64cd63b935ca8423ccaa
 // @hydro-input kind=hydro path=user/lib/milotic/layout.hydro ver=0.0.0 blake3=33bee7d8c4f4fb7d5c55d29b8fd8809d4dc9867ea3254f121c6d1bbfbe5ffb7d
 // @hydro-input kind=hydro path=user/lib/milotic/milotic.hydro ver=0.0.0 blake3=ed5b2da89e6d2736253a2fc714ae49d906539d4adc6de600ae91ea942974f126
 // @hydro-input kind=hydro path=user/lib/milotic/render.hydro ver=0.0.0 blake3=5f6baa590b957870290df13bc673a1ae3b755431dff0ffbd617102eab233a4a2
 // @hydro-input kind=hydro path=user/lib/milotic/render_sink.hydro ver=0.0.0 blake3=8c7fd7dd1f96ebefbefb899978fcfb9301001bd1afe76a3c8ad89cf5c27886f1
-// @hydro-input kind=hydro path=user/lib/milotic/types.hydro ver=0.0.0 blake3=124f166819a9743290039d4ad7828009b6ebf4cd4b9f90df9b683a56f5c3583c
+// @hydro-input kind=hydro path=user/lib/milotic/types.hydro ver=0.0.0 blake3=31eb0d3120b9761d7dd56964da5835e327dea5a828656642646104e757b1ba16
 // @hydro-input kind=hydro path=user/lib/milotic/uiml.hydro ver=0.0.0 blake3=9d82d99849f387b0b007dc4ba3f05e4b24f22d7114b99aae0284327313cebc52
 // @hydro-input kind=asm path=user/lib/shell_config.asm ver=0.0.0 blake3=8be410cb05ebabcc04965fe70023bf356a6d285624e19aff60a9056d80ec76ea
-// @hydro-input kind=asm path=user/vex/vector.asm ver=0.0.0 blake3=6bc4714d9961e08b85fc8934ec81744999faac86757fb0e5f4c78c02babdf5ec
-// @hydro-input kind=asm path=user/vex/vector_parse.asm ver=0.0.0 blake3=0801a12dbd2c6f6303135ad32cb560522d961b9d7b748829bdf5d58fc70da3d3
-// @hydro-input kind=asm path=user/vex/vector_rast.asm ver=0.0.0 blake3=6bdde931aa1f915f9e3929d9d1e04e513cc10ad45b60630f1b36e9044e945ca7
+// @hydro-input kind=asm path=user/vex/vector.asm ver=0.0.0 blake3=86df64f639dfd035da4bbe09e4abc6c85c5f0a3d7ffd088b45395fc4b465254c
+// @hydro-input kind=asm path=user/vex/vector_parse.asm ver=0.0.0 blake3=a2e69431b644940a06e68d93f03fe8913ea3595a539bc68742bc4cef4019afcd
+// @hydro-input kind=asm path=user/vex/vector_rast.asm ver=0.0.0 blake3=9582b05cea9ad2b947be4ceb2369e3257516b5512596e0b8b4e6b1a5dda05469
 // @hydro-provenance-end
